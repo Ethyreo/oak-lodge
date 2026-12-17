@@ -1,0 +1,47 @@
+# Oak Lodge
+
+Oak Lodge is a free building manager for a single property. Each manager signs in with email and password. The web app works on desktop and mobile. Internet access is required to load and save records.
+
+## First building
+
+1. Create an account. Select **Send verification link**, open the link in your inbox, then select **Check verification**. Enter a building name and set floor names, levels and counts carefully. You can have up to 80 units total. Floor counts and levels are fixed after creation.
+2. Select a unit in the map. Edit its label, meter details, current lease or payment status. Save the unit. Use **Add rent record** for a new rate starting in a later month.
+3. Add tenants from the unit or **Bulk update**. A move-out month includes that month. A new open stay closes the previous open stay one month before the new arrival. Use the directory to find former tenants.
+4. In **Bulk update → Monthly bills**, select the month. Review every unit, including vacancies. A new month creates a row for every visible unit. Custom rent overrides the lease for that bill. Mark all paid changes the draft. Save each tab before moving on. Replacing an existing bill requires a second click.
+5. Search the ledger, filter by month or status, and export CSV or PDF. A receipt is available when paid rent has a saved amount and a tenant. Use your browser's print dialog to save a receipt as PDF. Utility amounts are billed separately. The ledger totals show paid rent and all utility charges.
+6. Wait for the save confirmation before leaving the form. If another tab saved the same unit, copy your unsaved edits, reload and review the new record before retrying. Sign out on shared devices.
+
+## Keeping records
+
+Open a unit to remove a stay or saved bill. Review the confirmation before removing it. A current-month estimate can still appear after its bill is removed. Use **Unit history → View history → Review version** to check previous values. Restoring replaces the whole unit, including any changes made since that version. The version you replace stays available. Earlier versions are stored from the first save made with this release. Saved bills can still identify a former tenant.
+
+Under **Account & help**, verified users can submit a private support, privacy or closure request. The latest request replaces the previous one. The person running the Firebase project handles these manually. A request does not automatically delete an account.
+
+## Local development
+
+Use Node 22.12+ or a newer supported LTS, npm, Java 21 and Firebase CLI. Install dependencies with `npm ci`. For isolated development use two terminals.
+
+```sh
+firebase emulators:start --only firestore,auth --config firebase.test.json --project demo-oak-lodge
+npm run dev -- --mode emulator --host 127.0.0.1
+```
+
+Open the address printed by Vite. The emulator uses its own users and records. Run `node scripts/check-rules.mjs` while it is running to test access controls with disposable local users. Run `npm test`, `npm run lint`, `npm audit` and `npm run build` before a release. The release lint configuration covers the public app. Archived private screens and historical maintenance scripts are outside that check.
+
+## License
+
+MIT. You can use, modify and redistribute the software, including commercially. Keep the copyright and license notice. The license covers the code. Your users’ data remains private to your deployment.
+
+## Hosting your own instance
+
+Create a Firebase project with a web app, a Firestore database and Email/Password sign-in. Copy `.env.example` to `.env.local` and fill in the four Firebase web settings before building. Check authorized domains and email action templates in Authentication. For optional App Check monitoring set VITE_APP_CHECK_SITE_KEY to your own reCAPTCHA Enterprise score key and register your web app and hostnames. Review token metrics before enforcing. The web app needs only Firebase web settings. Keep all administrator credentials out of the browser. Select your own project explicitly. Hosting and Firebase usage are subject to your project's quotas.
+
+```sh
+firebase login
+npm run build
+firebase deploy --project YOUR_PROJECT --only firestore:rules,firestore:indexes
+firebase hosting:channel:deploy review --project YOUR_PROJECT --expires 1d
+firebase hosting:clone YOUR_SITE:review YOUR_SITE:live
+```
+
+Review the preview before running the last command. The preview uses the configured database. Use a separate staging project for routine testing. Read [operations and data model](docs/OPERATIONS.md) for release checks and recovery.

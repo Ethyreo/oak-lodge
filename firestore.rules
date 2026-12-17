@@ -1,0 +1,131 @@
+rules_version = '2';
+// Owner-only access for the signed-in building. Deploy with the create-building screen.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(ownerId) {
+      return signedIn() && request.auth.uid == ownerId;
+    }
+
+    function buildingOwner(buildingId) {
+      return owns(get(/databases/$(database)/documents/buildings/$(buildingId)).data.ownerId);
+    }
+
+    function unitIsListed(buildingId, unitId) {
+      let data = getAfter(/databases/$(database)/documents/buildings/$(buildingId)).data;
+      // Older buildings can edit existing units but cannot append arbitrary new ones.
+      return owns(data.ownerId) && (
+        ('unitIds' in data && data.unitIds is list && unitId in data.unitIds) ||
+        (!('unitIds' in data) && resource != null)
+      );
+    }
+
+    function textField(data, key) {
+      return data[key] is string && data[key].size() < 80;
+    }
+
+    match /users/{userId} {
+      allow read: if owns(userId);
+      allow create: if owns(userId)
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 1
+        && request.resource.data.displayName.size() < 80
+        && request.resource.data.email is string
+        && request.resource.data.email.size() < 200
+        && request.auth.token.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 1
+        && request.resource.data.displayName.size() < 80;
+      allow delete: if false;
+    }
+
+    match /support/{userId} {
+      allow get: if owns(userId);
+      allow create, update: if owns(userId)
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['kind', 'message', 'submittedAt'])
+        && request.resource.data.kind in ['Help', 'Privacy', 'Close account']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.submittedAt == request.time
+        && (resource == null || request.time >= resource.data.submittedAt + duration.value(60, 's'));
+    }
+
+    match /buildings/{buildingId} {
+      allow read: if owns(resource.data.ownerId);
+      allow create: if signedIn() && request.auth.token.email_verified == true
+        && buildingId == request.auth.uid
+        && owns(request.resource.data.ownerId)
+        && request.resource.data.keys().hasOnly(['ownerId', 'name', 'shape', 'createdAt', 'unitIds'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() < 120
+        && request.resource.data.shape == 'stacked'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.unitIds is list
+        && request.resource.data.unitIds.size() > 0
+        && request.resource.data.unitIds.size() <= 80
+        && request.resource.data.unitIds.toSet().size() == request.resource.data.unitIds.size();
+      allow update: if owns(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'shape'])
+        && request.resource.data.shape == 'stacked'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() < 120;
+      allow delete: if false;
+
+      match /units/{unitId} {
+        match /history/{revision} {
+          allow read: if buildingOwner(buildingId);
+          allow create: if buildingOwner(buildingId)
+            && request.resource.data.keys().hasOnly(['before','savedAt'])
+            && request.resource.data.savedAt == request.time
+            && request.resource.data.before is map
+            && request.resource.data.before.name is string
+            && request.resource.data.before.floorLevel is int;
+        }
+        allow read: if buildingOwner(buildingId);
+        allow create, update: if unitIsListed(buildingId, unitId)
+          && request.resource.data.keys().hasOnly([
+            'floorLevel', 'floorName', 'name', 'type', 'contact',
+            'elecUnit', 'waterConn', 'garbageId', 'isPrivate',
+            'rentCycles', 'tenants', 'monthlyRecords'
+          ])
+          && request.resource.data.floorLevel is int
+          && request.resource.data.floorLevel >= -5
+          && request.resource.data.floorLevel <= 80
+          && textField(request.resource.data, 'floorName')
+          && textField(request.resource.data, 'name')
+          && request.resource.data.name.size() > 0
+          && textField(request.resource.data, 'type')
+          && textField(request.resource.data, 'contact')
+          && textField(request.resource.data, 'elecUnit')
+          && textField(request.resource.data, 'waterConn')
+          && textField(request.resource.data, 'garbageId')
+          && request.resource.data.isPrivate is bool
+          && request.resource.data.rentCycles is list
+          && request.resource.data.rentCycles.size() <= 240
+          && request.resource.data.tenants is list
+          && request.resource.data.tenants.size() <= 80
+          && request.resource.data.monthlyRecords is map
+          && request.resource.data.monthlyRecords.size() <= 240;
+        allow delete: if false;
+      }
+
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

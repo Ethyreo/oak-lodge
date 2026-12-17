@@ -1,0 +1,218 @@
+import {
+    collection,
+    doc,
+    getDocsFromServer,
+    orderBy, limit, startAfter,
+    query,
+    serverTimestamp,
+    runTransaction,
+    where,
+    writeBatch,
+} from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { createBuildingDraft, normalizeRentCycles, normalizeTenants, isMonth, validMoney } from '../domain/building';
+import { getCurrentBillingMonth } from '../utils/dateUtils';
+
+const RENT_STATUS = new Set(['paid', 'unpaid', 'overdue', 'unknown']);
+
+function money(value) {
+    if (value == null) return 0;
+    if (!validMoney(value)) throw new Error('Invalid bill amount. Check the saved values.');
+    return Number(value);
+}
+
+function cleanRecords(value) {
+    if (value == null) return {};
+    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid billing history.');
+    const records = {};
+    Object.entries(value).forEach(([month, record]) => {
+        if (!isMonth(month) || !record || typeof record !== 'object' || Array.isArray(record)) throw new Error('Invalid monthly record.');
+        const next = {
+            ...record,
+            tenantName: String(record.tenantName || ''),
+            rentStatus: RENT_STATUS.has(record.rentStatus) ? record.rentStatus : 'unknown',
+            elecBill: money(record.elecBill),
+            waterBill: money(record.waterBill),
+            garbageBill: money(record.garbageBill),
+        };
+        if (record.rentAmount != null && record.rentAmount !== '') {
+            next.rentAmount = money(record.rentAmount);
+        }
+        records[month] = next;
+    });
+    if (Object.keys(records).length > 240) {
+        throw new Error('Too many months are saved on one unit.');
+    }
+    return records;
+}
+
+function boundedText(value, limit, label) {
+    const text = String(value ?? '');
+    if (text.length >= limit) throw new Error(`${label} must be under ${limit} characters.`);
+    return text;
+}
+
+function tenantHistoryFromStays(tenants) {
+    const month = getCurrentBillingMonth();
+    return tenants.map((tenant) => ({
+        name: tenant.name,
+        phone: tenant.phone || '',
+        joinDate: tenant.joinMonth ? `${tenant.joinMonth}-01` : '',
+        leaveDate: !tenant.leaveMonth || tenant.leaveMonth >= month ? null : `${tenant.leaveMonth}-01`,
+    }));
+}
+
+export function presentUnit(id, data = {}) {
+    const rentCycles = normalizeRentCycles(data.rentCycles) || [];
+    const tenants = normalizeTenants(data.tenants) || [];
+    if (tenants.length !== (data.tenants ?? []).length || rentCycles.length !== (data.rentCycles ?? []).length) {
+        throw new Error('Invalid tenant or rent history. The original data was left intact.');
+    }
+    return {
+        id,
+        name: data.name || 'Unit',
+        floorLevel: data.floorLevel,
+        floorName: data.floorName || `Floor ${data.floorLevel}`,
+        type: data.type || 'Residence',
+        contact: data.contact || '',
+        elecUnit: data.elecUnit || '',
+        waterConn: data.waterConn || '',
+        garbageId: data.garbageId || '',
+        isPrivate: Boolean(data.isPrivate),
+        rentCycles,
+        rentHistory: rentCycles,
+        tenants,
+        tenantHistory: tenantHistoryFromStays(tenants),
+        monthlyRecords: cleanRecords(data.monthlyRecords),
+    };
+}
+
+function unitFromDoc(snapshot) {
+    const original = snapshot.data();
+    return { ...presentUnit(snapshot.id, original), original };
+}
+
+export async function loadOwnedBuilding(uid) {
+    const owned = query(collection(db, 'buildings'), where('ownerId', '==', uid));
+    const buildings = await getDocsFromServer(owned);
+    if (buildings.empty) return null;
+
+    const buildingDoc = buildings.docs[0];
+    const unitsSnap = await getDocsFromServer(collection(db, 'buildings', buildingDoc.id, 'units'));
+    const expected = buildingDoc.data().unitIds;
+    const ids = new Set(unitsSnap.docs.map(item => item.id));
+    if (!ids.size || (expected && (expected.length !== ids.size || expected.some(id => !ids.has(id))))) {
+        throw new Error('Incomplete building. Check the unit list before editing.');
+    }
+    return {
+        id: buildingDoc.id,
+        name: buildingDoc.data().name,
+        units: unitsSnap.docs.map(unitFromDoc),
+    };
+}
+
+export async function createOwnedBuilding(uid, input) {
+    const draft = createBuildingDraft(input);
+    const buildingRef = doc(db, 'buildings', uid);
+    const units = draft.floors.flatMap((floor) => floor.units.map((unit) => presentUnit(unit.id, {
+        name: unit.name,
+        floorLevel: unit.floorLevel,
+        floorName: floor.name,
+        rentCycles: [],
+        tenants: [],
+    })));
+    const batch = writeBatch(db);
+    batch.set(buildingRef, {
+        ownerId: uid,
+        name: draft.name,
+        shape: 'stacked',
+        createdAt: serverTimestamp(),
+        unitIds: units.map((unit) => unit.id),
+    });
+
+    units.forEach(unit => {
+        unit.original = unitPayload(unit);
+        batch.set(doc(buildingRef, 'units', unit.id), unit.original);
+    });
+    await batch.commit();
+
+    return { id: buildingRef.id, name: draft.name, units };
+}
+
+function unitPayload(unit) {
+    const floorLevel = Number(unit.floorLevel);
+    if (!Number.isInteger(floorLevel) || floorLevel < -5 || floorLevel > 80) {
+        throw new Error('Floor levels must be whole numbers from -5 to 80.');
+    }
+    if (!Array.isArray(unit.rentCycles) || unit.rentCycles.length > 240) {
+        throw new Error('Too many rent records are saved on one unit.');
+    }
+    if (!Array.isArray(unit.tenants) || unit.tenants.length > 80) {
+        throw new Error('Too many tenant stays are saved on one unit.');
+    }
+    return {
+        floorLevel,
+        floorName: boundedText(unit.floorName, 80, 'Floor name'),
+        name: boundedText(unit.name, 80, 'Unit name'),
+        type: boundedText(unit.type, 80, 'Unit type'),
+        contact: boundedText(unit.contact, 80, 'Contact'),
+        elecUnit: boundedText(unit.elecUnit, 80, 'Electricity meter'),
+        waterConn: boundedText(unit.waterConn, 80, 'Water connection'),
+        garbageId: boundedText(unit.garbageId, 80, 'Garbage id'),
+        isPrivate: Boolean(unit.isPrivate),
+        rentCycles: unit.rentCycles,
+        tenants: unit.tenants,
+        monthlyRecords: unit.monthlyRecords,
+    };
+}
+
+// Compare the actual documents read by the editor, including older records without a revision.
+function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+}
+
+export async function historyPage(buildingId, unitId, cursor) {
+    const parts = [orderBy('savedAt', 'desc')];
+    if (cursor) parts.push(startAfter(cursor));
+    const page = await getDocsFromServer(query(collection(db, 'buildings', buildingId, 'units', unitId, 'history'), ...parts, limit(10)));
+    return {
+        rows: page.docs.map(item => ({
+            id: item.id,
+            when: item.data().savedAt.toDate().toLocaleString(),
+            unit: presentUnit(unitId, item.data().before),
+        })),
+        cursor: page.size === 10 ? page.docs.at(-1) : null,
+    };
+}
+
+export async function saveUnit(buildingId, unit) {
+    const [saved] = await saveUnits(buildingId, [unit]);
+    return saved;
+}
+
+export async function saveUnits(buildingId, units) {
+    const changes = units.map(unit => {
+        const ref = doc(db, 'buildings', buildingId, 'units', unit.id);
+        const saved = presentUnit(unit.id, unit);
+        const payload = unitPayload(saved);
+        return { ref, saved, payload, original: unit.original };
+    });
+    // An owner-visible version and its replacement commit together, including bulk edits.
+    await runTransaction(db, async transaction => {
+        const snapshots = await Promise.all(changes.map(change => transaction.get(change.ref)));
+        snapshots.forEach((snapshot, index) => {
+            if (!snapshot.exists() || JSON.stringify(canonical(snapshot.data())) !== JSON.stringify(canonical(changes[index].original))) {
+                throw new Error('A unit changed since you opened this page. Reload before saving again.');
+            }
+        });
+        changes.forEach(({ ref, payload }, i) => {
+            transaction.set(doc(collection(ref, 'history')), {
+                before: snapshots[i].data(), savedAt: serverTimestamp(),
+            });
+            transaction.set(ref, payload);
+        });
+    });
+    return changes.map(({ saved, payload }) => ({ ...saved, original: payload }));
+}

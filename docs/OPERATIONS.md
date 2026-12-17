@@ -1,0 +1,27 @@
+# Operations and data model
+
+The application uses React, Vite, Firebase Authentication, Firestore and Firebase Hosting. The service worker caches the app shell and static files. The database needs a connection. Unsaved forms do not survive a reload.
+
+## What gets stored
+
+- `users/{uid}` contains a display name, email and creation time.
+- `buildings/{uid}` contains owner ID, name, shape, creation time and the allowed unit IDs. Creation writes this document and all units in one batch. The rules check the owner and membership against the final parent state with getAfter.
+- `buildings/{uid}/units/{unitId}` stores floor and unit information, meter details, stays, rent cycles and monthly records. A unit can store 80 stays, 240 cycles and 240 bills. Monitor document size. Older building IDs are loaded through the owner query.
+- A month key is YYYY-MM. Stays and rates include their last month. Enter rupees with up to two decimals. Saved monthly rent, including zero, takes precedence over the lease. Newly billed tenant names are retained when present. For older bills missing a name, the app looks up the stay covering the month. An unbilled current-month estimate appears as unknown. Changing the unit label changes the label used on reports.
+- The ledger and charts are views computed from unit documents. A transaction compares every edited unit with what the editor originally loaded before writing. A conflict rejects the whole save. Two editors changing different fields on the same unit may still need to reconcile.
+- Security rules restrict account access. Database administrators can access project data. A CSV contains private details and is only a filtered report. Keep exports private.
+
+## Release and recovery
+
+1. Record the current hosting version and deployed rules. Before any migration, export the affected documents with their IDs and timestamps. Store exports outside distribution folders. Verify hashes and counts and test recovery in an isolated project.
+2. Test account creation, invalid and valid floor layouts, single and bulk editing, two months including zero rent, sign-out and reload. Check that stale saves fail and cross-account reads and writes are denied. Verify downloads, print layout, mobile controls and the deployed asset names.
+3. When releasing, deploy compatible rules before the client that needs them. Promote the preview and verify the live site. In a regression, roll Hosting back to the recorded good release in the Firebase console. Hosting rollback leaves data and rules unchanged. Restore compatible rules separately if necessary.
+4. For suspected missing data, verify the account, selected month, ledger filters and database permissions first. Compare document IDs, update times and amounts with the backup. Restore only verified missing records after testing on a copy. Preserve newer edits. Never seed over an existing database.
+
+## Version recovery and support
+
+Every successful unit save in this client adds the prior unit to its history subcollection in the same transaction. Versions are queried ten at a time. Clients cannot edit or delete a saved version. These are owner-provided recovery copies. They are unsuitable as a tamper-proof audit log. A modified client or administrator can bypass application behavior. Older clients should reload. Back up the entire database independently, including nested collections and support requests.
+
+In the Firebase console, restrict project administration to trusted operators. Review support/{uid} regularly. Each verified account can store one latest request, limited to 1,500 characters and one change per minute. Check the matching Firebase Auth identity, verify the requester before disclosing records, and handle requests manually. Disable access before an approved closure. Plan deletion separately for nested records, versions, backups, exports and the Auth identity. There is no automatic data expiry or external email delivery for requests.
+
+An installation needs a privacy notice and contact process appropriate to its operator. Maintain a separate recovery key, an encrypted off-device copy and a tested restoration procedure. A Firestore export does not recreate Auth credentials. Budget for additional history writes, document reads, storage and provider limits. Each unit currently accepts 240 monthly bills, 240 rent cycles and 80 stays. Plan archival and migration before these limits, or the database document size limit, are reached.
