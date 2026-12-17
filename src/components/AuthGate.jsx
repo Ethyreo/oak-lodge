@@ -2,7 +2,7 @@ import { Privacy } from './AccountTools';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction } from 'firebase/firestore';
 
 import { auth, db } from '../config/firebase';
 
@@ -49,13 +49,17 @@ export default function AuthGate() {
             if (mode === 'create') {
                 const credential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
                 try {
-                    await setDoc(doc(db, 'users', credential.user.uid), {
-                        displayName: displayName.trim(),
-                        email: credential.user.email || trimmedEmail,
-                        createdAt: serverTimestamp(),
+                    const profile = doc(db, 'users', credential.user.uid);
+                    await runTransaction(db, async transaction => {
+                        if ((await transaction.get(profile)).exists()) return;
+                        transaction.set(profile, {
+                            displayName: displayName.trim(),
+                            email: credential.user.email || trimmedEmail,
+                            createdAt: serverTimestamp(),
+                        });
                     });
                 } catch {
-                    await signOut(auth);
+                    if (auth.currentUser?.uid === credential.user.uid) await signOut(auth);
                     setError('The account was created, but the profile could not be saved. Sign in again.');
                     return;
                 }
