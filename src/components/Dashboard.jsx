@@ -1,3 +1,4 @@
+import { paymentSummary } from '../domain/billing';
 import React, { useMemo } from 'react';
 import MetricCard from './MetricCard';
 import { IndianRupee, Zap, Droplet, TrendingUp } from 'lucide-react';
@@ -68,11 +69,9 @@ export default function Dashboard({ building }) {
                 floorRow.rent += rentAmount;
                 floorRow.electricity += currentRecords.elecBill || 0;
 
-                if (currentRecords.rentStatus === 'paid') {
-                    rentCollected += rentAmount;
-                } else if (currentRecords.rentStatus === 'unpaid' || currentRecords.rentStatus === 'overdue') {
-                    rentDue += rentAmount;
-                }
+                const balance = paymentSummary(currentRecords, rentAmount);
+                rentCollected += balance.paid;
+                rentDue += balance.due ?? 0;
 
                 totalElec += currentRecords.elecBill || 0;
                 totalWater += currentRecords.waterBill || 0;
@@ -103,7 +102,7 @@ export default function Dashboard({ building }) {
     }, [filters, currentMonth, source]);
 
     const formatIN = (num) => new Intl.NumberFormat('en-IN', {
-        style: 'currency', currency: 'INR', maximumFractionDigits: 0
+        style: 'currency', currency: 'INR', maximumFractionDigits: 2
     }).format(num);
 
     const formatShortIN = (num) => {
@@ -137,7 +136,7 @@ export default function Dashboard({ building }) {
                     title="Rent Due"
                     value={formatIN(metrics.rentDue)}
                     icon={IndianRupee}
-                    subtext="Unpaid / Overdue"
+                    subtext="This month · includes partial rent"
                     isAlert={metrics.rentDue > 0}
                 />
                 <MetricCard

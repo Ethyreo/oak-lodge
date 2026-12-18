@@ -10,6 +10,7 @@ import {
     writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { checkBilling } from '../domain/billing';
 import { createBuildingDraft, normalizeRentCycles, normalizeTenants, isMonth, validMoney } from '../domain/building';
 import { getCurrentBillingMonth } from '../utils/dateUtils';
 
@@ -38,6 +39,7 @@ function cleanRecords(value) {
         if (record.rentAmount != null && record.rentAmount !== '') {
             next.rentAmount = money(record.rentAmount);
         }
+        checkBilling(next);
         records[month] = next;
     });
     if (Object.keys(records).length > 240) {

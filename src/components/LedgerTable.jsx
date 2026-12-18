@@ -1,10 +1,14 @@
+import { paymentSummary, meterText, money } from '../domain/billing';
 import Receipt from './Receipt';
 import { csvCell } from '../domain/building';
 import React, { useState, useMemo } from 'react';
 import { Download, FileText, Filter, Search } from 'lucide-react';
 
 
-const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
+const LedgerTable = ({ ledgerData: data = [], onBilling, documentTitle = 'Oak Lodge' }) => {
+    const ledgerData = useMemo(() => data.map(row => row.balance ? row : {
+        ...row, balance: paymentSummary({ rentStatus: row.RentStatus, rentAmount: row.RentAmount }),
+    }), [data]);
     // Array-based states for multi-select
     const [filterMonths, setFilterMonths] = useState([]);
     const [filterStatuses, setFilterStatuses] = useState([]);
@@ -23,7 +27,8 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
     const filteredData = useMemo(() => {
         return ledgerData.filter(row => {
             const matchMonth = filterMonths.length === 0 || filterMonths.includes(row.BillingMonth);
-            const matchStatus = filterStatuses.length === 0 || filterStatuses.includes(row.RentStatus);
+            const matchStatus = filterStatuses.length === 0 || filterStatuses.includes(row.RentStatus)
+                || (row.overdue && filterStatuses.includes('overdue'));
 
             const searchStr = `${row.UnitName} ${row.UnitID} ${row.TenantName}`.toLowerCase();
             const matchSearch = searchQuery === '' || searchStr.includes(searchQuery.toLowerCase());
@@ -39,20 +44,25 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
     // Calculate Totals for the footer
     const totals = useMemo(() => {
         return filteredData.reduce((acc, row) => ({
-            rent: acc.rent + (row.RentStatus === 'paid' ? (Number(row.RentAmount) || 0) : 0),
+            rent: acc.rent + row.balance.paid,
+            due: acc.due + (row.balance.due ?? 0),
+            billed: acc.billed + (Number(row.RentAmount) || 0),
             elec: acc.elec + (Number(row.Electricity) || 0),
             water: acc.water + (Number(row.Water) || 0),
             garbage: acc.garbage + (Number(row.Garbage) || 0)
-        }), { rent: 0, elec: 0, water: 0, garbage: 0 });
+        }), { rent: 0, due: 0, billed: 0, elec: 0, water: 0, garbage: 0 });
     }, [filteredData]);
 
     const handleExportCSV = () => {
         if (filteredData.length === 0) return;
 
-        const headers = ['Billing Month', 'Unit ID', 'Unit Name', 'Tenant', 'Rent Status', 'Rent Amount', 'Electricity', 'Water', 'Garbage', 'Building'];
+        const headers = ['Billing Month', 'Unit ID', 'Unit Name', 'Tenant', 'Rent Status', 'Rent Amount', 'Electricity', 'Water', 'Garbage', 'Building',
+            'Rent Collected', 'Rent Outstanding', 'Installments', 'Electricity meter', 'Water meter', 'Overdue'];
         const rows = filteredData.map(r => [
             r.BillingMonth, r.UnitID, r.UnitName, r.TenantName,
-            r.RentStatus, r.RentAmount, r.Electricity, r.Water, r.Garbage, documentTitle
+            r.RentStatus, r.RentAmount, r.Electricity, r.Water, r.Garbage, documentTitle, r.balance.paid, r.balance.due,
+            r.balance.payments.map(p => [p.date, p.method, p.amount, p.reference].join(" ")).join(" | "),
+            meterText(r.meters?.elec), meterText(r.meters?.water), r.overdue || r.RentStatus === "overdue" ? "Yes" : "No"
         ]);
 
         const csvContent = [
@@ -91,7 +101,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
 
         doc.text(`Generated: ${new Date().toLocaleDateString()} | Months: ${mStr} | Statuses: ${sStr}`, 14, 30);
 
-        const tableColumns = ['Month', 'Unit', 'Name', 'Tenant', 'Status', 'Rent', 'Elec', 'Water', 'Garbage'];
+        const tableColumns = ['Month', 'Unit', 'Name', 'Tenant', 'Status', 'Rent', 'Collected', 'Due', 'Elec', 'Water', 'Garbage'];
         const tableRows = filteredData.map(r => [
             r.BillingMonth,
             r.UnitID,
@@ -99,6 +109,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
             r.TenantName,
             String(r.RentStatus || '').toUpperCase(),
             `Rs ${Number(r.RentAmount || 0).toLocaleString()}`,
+            r.balance.paid.toLocaleString(), r.balance.due?.toLocaleString() ?? '-',
             `Rs ${Number(r.Electricity || 0).toLocaleString()}`,
             `Rs ${Number(r.Water || 0).toLocaleString()}`,
             `Rs ${Number(r.Garbage || 0).toLocaleString()}`
@@ -107,7 +118,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
         // Add Totals Row at the bottom
         tableRows.push([
             'TOTALS', '', '', '', '',
-            `Rs ${totals.rent.toLocaleString()}`,
+            totals.billed.toLocaleString(), totals.rent.toLocaleString(), totals.due.toLocaleString(),
             `Rs ${totals.elec.toLocaleString()}`,
             `Rs ${totals.water.toLocaleString()}`,
             `Rs ${totals.garbage.toLocaleString()}`
@@ -119,7 +130,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
             body: tableRows,
             startY: 35,
             theme: 'grid',
-            styles: { fontSize: 9, cellPadding: 3 },
+            styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [15, 23, 42] }, // Slate 900
             alternateRowStyles: { fillColor: [248, 250, 252] }, // Slate 50
             columnStyles: {
@@ -163,7 +174,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div>
                             <h2 className="text-xl font-bold tracking-tight text-slate-900">Financial Ledger</h2>
-                            <p className="text-sm text-slate-500 mt-1">Search and export bills. Receipts are available for paid rent with a tenant and saved amount.</p>
+                            <p className="text-sm text-slate-500 mt-1">Search and export bills. Receipts cover rent received. Unknown balances are excluded.</p>
                         </div>
 
                         <div className="flex items-center gap-3">
@@ -186,6 +197,10 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
                         </div>
                     </div>
 
+                    <div className="flex gap-x-6 gap-y-1 flex-wrap text-sm font-semibold mb-3 tabular-nums">
+                        <span className="text-teal-800">Rent collected {money(totals.rent)}</span>
+                        <span className="text-amber-900">Outstanding rent {money(totals.due)}</span>
+                    </div>
                     {/* Filters Bar */}
                     <div className="mt-6 flex flex-wrap items-center gap-4">
                         <div className="relative flex-1 min-w-[200px]">
@@ -213,6 +228,7 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
                                 label="Status"
                                 options={[
                                     { value: 'paid', label: 'Paid' },
+                                    { value: 'partial', label: 'Partial' },
                                     { value: 'unpaid', label: 'Unpaid' },
                                     { value: 'overdue', label: 'Overdue' },
                                     { value: 'unknown', label: 'Unknown' }
@@ -260,19 +276,25 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="font-medium text-slate-900 max-w-[160px] truncate">{row.TenantName}</div>
+                                            {onBilling && <button type="button" className="text-teal-800 block font-semibold underline mt-2" onClick={() => onBilling(row)}>Payments</button>}
                                             <Receipt row={row} building={documentTitle} />
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <span className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-widest ${row.RentStatus === 'paid' ? 'bg-green-50 text-green-700 border border-green-200/50' :
                                                 row.RentStatus === 'overdue' ? 'bg-orange-50 text-orange-700 border border-orange-200/50' :
+                                                    row.RentStatus === 'partial' ? 'bg-amber-50 text-amber-800' :
                                                     row.RentStatus === 'unknown' ? 'bg-slate-50 text-slate-600 border border-slate-200' :
                                                     'bg-red-50 text-red-700 border border-red-200/50'
                                                 }`}>
-                                                {row.RentStatus}
+                                                {row.RentStatus}{row.RentStatus === 'partial' && row.overdue && ' · overdue'}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-right font-medium text-slate-900 whitespace-nowrap">
-                                            ₹{Number(row.RentAmount).toLocaleString()}
+                                            {money(row.RentAmount)}
+                                            {row.balance.due != null && <div className="text-xs font-medium">
+                                                <div className="text-teal-800">Paid {money(row.balance.paid)}</div>
+                                                <div className="text-amber-900">Due {money(row.balance.due)}</div>
+                                            </div>}
                                         </td>
                                         <td className="px-6 py-4 text-right text-slate-600 whitespace-nowrap">
                                             ₹{Number(row.Electricity).toLocaleString()}

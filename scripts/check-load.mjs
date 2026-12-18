@@ -1,4 +1,5 @@
 // Node 24+. A demo-only integration test. Never import the production Firebase bootstrap.
+import { addPayment, applyMeters, paymentSummary } from '../src/domain/billing.js'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { randomUUID } from 'node:crypto'
@@ -133,13 +134,16 @@ try{
   const changes=second.units.map((u,j)=>{
    const name='Annex tenant '+c.i+' '+j
    const bills=Object.fromEntries(Object.entries(c.saved[0].monthlyRecords).map(([m,bill])=>[
-    m,{...bill,tenantName:name,rentAmount:8000+c.i,rentStatus:'unpaid'}
+    m,addPayment(applyMeters({...bill,tenantName:name,rentAmount:8000+c.i,rentStatus:'unpaid'},
+      {elec:{previous:1.125,current:3.625,rate:4.55},water:{previous:1,current:2,rate:9}}),
+      {date:'2025-12-01',method:'Cash',amount:500.01})
    ]))
    return {...u,tenants:[{id:'other',name,joinMonth:'2026-01',leaveMonth:null,phone:''}],monthlyRecords:bills}
   })
   const first=await c.store.saveUnits(second.id,changes)
   await c.store.saveUnits(second.id,first.map(u=>({...u,monthlyRecords:Object.fromEntries(
-    Object.entries(u.monthlyRecords).map(([m,bill])=>[m,{...bill,rentStatus:'paid'}])
+    Object.entries(u.monthlyRecords).map(([m,bill])=>[m,addPayment(bill,
+      {date:'2025-12-02',method:'UPI',amount:7499.99+c.i,reference:'Final'})])
   )})))
  },group)
  await phase('switchAndCompare',async c=>{
@@ -152,13 +156,17 @@ try{
    assert.equal(Object.keys(u.monthlyRecords).length,12)
    for(const bill of Object.values(u.monthlyRecords)){
     assert.equal(bill.rentAmount,8000+c.i)
+    assert.equal(bill.payments.length,2)
+    assert.equal(paymentSummary(bill).due,0)
+    assert.equal(bill.elecBill,11.38)
+    assert.equal(bill.meters.water.charge,9)
     assert.equal(bill.tenantName,'Annex tenant '+c.i+' '+j)
     assert.equal(bill.rentStatus,'paid')
    }
    bytes+=Buffer.byteLength(JSON.stringify(u.original))
   }
   const before=await c.store.historyPage(next,'0-1')
-  assert.equal(before.rows[0].unit.monthlyRecords['2026-12'].rentStatus,'unpaid')
+  assert.equal(paymentSummary(before.rows[0].unit.monthlyRecords['2026-12']).due,7499.99+c.i)
   const original=await c.store.loadOwnedBuilding(c.uid,c.uid)
   assert.equal(original.units.find(u=>u.id==='0-1').monthlyRecords['2026-12'].rentAmount,10000+c.i)
   const neighbor=clients[(c.i+1)%count]

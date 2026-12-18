@@ -1,3 +1,5 @@
+import { validMoney, applyMeters, paymentSummary } from './billing.js';
+export { validMoney };
 const MONTH = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 
 export function isMonth(value) {
@@ -347,10 +349,6 @@ export function createBuildingDraft({ name, floors }) {
     };
 }
 
-export function validMoney(value) {
-    return (typeof value === 'number' || typeof value === 'string')
-        && /^\d+(?:\.\d{1,2})?$/.test(String(value)) && Number(value) <= 100000000;
-}
 
 export function tenantAt(unit, month) {
     return unit.tenants.find(stay => stay.joinMonth <= month && (!stay.leaveMonth || stay.leaveMonth >= month));
@@ -367,7 +365,12 @@ export function billForMonth(unit, month, draft) {
         result[key] = Number(value);
     }
     result.tenantName = prior?.tenantName || tenantAt(unit, month)?.name || '';
-    return result;
+    if (prior?.payments?.length) {
+        if (Number(prior.rentAmount) !== result.rentAmount) throw new Error('Void payments before changing billed rent.');
+        const { status } = paymentSummary(prior);
+        result.rentStatus = status === 'paid' ? 'paid' : prior.paymentBaseStatus || 'unpaid';
+    }
+    return applyMeters(result, draft.meters ?? prior?.meters);
 }
 
 export function csvCell(value) {

@@ -15,7 +15,15 @@ Oak Lodge is a free building manager for up to three properties per account. Eac
 
 Existing accounts keep their original building and data. Choose **Add building** on the dashboard and give each property a distinct name. Verify your email first if prompted. Review the floors and unit counts, then choose **Save building**. Creating a building does not copy tenants or bills. There is no self-service building deletion.
 
-Choose **Active building** to switch. Close an open unit and finish bulk edits first. The active building controls the map, directory, ledger, history, receipts and exports. Unit numbers can repeat across buildings. Each tab remembers its selection when browser storage is available. If a building was created in a different tab, reload after saving your work. When prompted, choose the building you want to open. CSV exports now include a final Building column.
+Choose **Active building** to switch. Close an open unit and finish bulk edits first. The active building controls the map, directory, ledger, history, receipts and exports. Unit numbers can repeat across buildings. Each tab remembers its selection when browser storage is available. If a building was created in a different tab, reload after saving your work. When prompted, choose the building you want to open. CSV exports retain Building as column ten, followed by rent collected, outstanding rent, installments, meters and the overdue flag.
+
+## Recording rent and meter bills
+
+1. In **Monthly bills**, choose the month and check each amount. Tick **Electricity meter** or **Water meter** to calculate usage. The previous month supplies the last reading and rate when available. Enter the closing reading and check the preview. For example, 112.625 minus 110.125 at ₹4.55 gives ₹11.38. Untick the meter to enter a manual charge. The included-water setting clears water and garbage charges for that bill.
+2. Choose **New meter** to enter its opening and closing readings. This covers the new meter only. If two meters contributed usage, enter the combined amount manually. Editing a past reading leaves later bills unchanged. Review the following month separately.
+3. In the ledger choose **Payments** beside the correct tenant and month. Check rent, enter the actual date, amount, method and optional reference, then choose **Record payment**. The app records money received elsewhere. Keep banking details out of references. A unit with a lease but no bill can have the shown rent confirmed with its first payment.
+4. Rent of ₹1,000.25 with ₹250.10 received leaves ₹750.15 outstanding. The dashboard shows the current billing month. Ledger totals follow ledger filters across months. Filter by **Partial** to find installments. Receipts show cumulative rent paid and the remaining rent. Utilities are separate. Unknown rent status contributes no balance.
+5. Use **Void** and confirm to correct a payment, then enter its replacement. The prior version remains in history. Use distinct references for legitimate identical payments on the same day. Mark all paid skips bills with installments. Void all installments before changing billed rent or removing the bill. Keep exports and receipts private.
 
 ## Keeping records
 

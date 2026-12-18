@@ -1,3 +1,5 @@
+import BillDetails from './BillDetails';
+import { paymentSummary } from '../domain/billing';
 import VersionHistory from './VersionHistory';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
@@ -45,7 +47,7 @@ function formFromUnit(unit, month) {
     };
 }
 
-export default function OwnedUnitSheet({ buildingId, buildingName, revision, unit, onClose, onPersist }) {
+export default function OwnedUnitSheet({ initialMonth, buildingId, buildingName, revision, unit, onClose, onPersist }) {
     const currentMonth = getCurrentBillingMonth();
     const records = unit.monthlyRecords?.[currentMonth] || {};
     const activeRentCycle = getCurrentRentRecord(unit, currentMonth) || {};
@@ -253,7 +255,8 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                                 </div>
                                 <div>
                                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">Rent Status</label>
-                                    <select name="rentStatus" value={formData.rentStatus} onChange={handleChange} className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-slate-400" aria-label="Rent status">
+                                    <select disabled={Boolean(records.payments?.length)} name="rentStatus" value={records.payments?.length ? paymentSummary(records).status : formData.rentStatus} onChange={handleChange} className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-slate-400" aria-label="Rent status">
+                                        {records.payments?.length > 0 && <option value="partial">Partial</option>}
                                         <option value="unknown">Unknown</option>
                                         <option value="paid">Paid</option>
                                         <option value="unpaid">Unpaid</option>
@@ -279,10 +282,12 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                                     isOverdue ? 'bg-rose-50 text-rose-600 border border-rose-100' :
                                         records.rentStatus === 'paid' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-amber-50 text-amber-600 border border-amber-100'
                                 )}>
-                                    {records.rentStatus || 'Unknown'} status
+                                    {paymentSummary(records).status} status
                                 </div>
                             </div>
                         )}
+
+                        {!isEditing && <BillDetails unit={unit} initialMonth={initialMonth || currentMonth} saving={saving} commit={commit} />}
 
                         <div className="bg-[#F8FAFC] border border-slate-100 p-4 rounded-2xl flex items-center justify-between">
                             <div className="flex items-center gap-3 w-full">
@@ -369,8 +374,8 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                         <details className="rounded-2xl border border-slate-200 p-4">
                             <summary className="cursor-pointer font-bold text-slate-800">Saved bills ({Object.keys(unit.monthlyRecords).length})</summary>
                             {Object.entries(unit.monthlyRecords).sort().reverse().map(([month,bill]) => <div key={month} className="flex flex-wrap justify-between items-center py-2 border-b border-slate-100 text-sm">
-                                <span>{month} · Rent {bill.rentAmount == null ? 'unknown' : formatCurrency(bill.rentAmount)} · {bill.rentStatus}</span>
-                                <button type="button" className="p-2 text-rose-700 font-semibold" disabled={saving || isEditing} aria-label={'Remove bill ' + month} onClick={() => setRemoval({month,label:'bill for '+month})}>Remove bill</button>
+                                <span>{month} · Rent {bill.rentAmount == null ? 'unknown' : formatCurrency(bill.rentAmount)} · {paymentSummary(bill).status}{bill.payments?.length ? " · Void payments before removal" : ""}</span>
+                                <button type="button" className="p-2 text-rose-700 font-semibold" disabled={saving || isEditing || Boolean(bill.payments?.length)} aria-label={'Remove bill ' + month} onClick={() => setRemoval({month,label:'bill for '+month})}>Remove bill</button>
                             </div>)}
                         </details>
                         <VersionHistory key={revision} buildingId={buildingId} unit={unit} disabled={saving || isEditing}
@@ -391,7 +396,7 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                                 {notice && <p role="status">{notice}</p>}
                             </div>
                         </div>}
-                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4 pb-1">Utilities ({currentMonth})</h3>
+                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4 pb-1">Utilities ({currentMonth}) {records.meters && "· Edit readings in Bulk update"}</h3>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-col min-w-0">
                                 <div className="flex items-start justify-between mb-3 gap-2">
@@ -406,7 +411,7 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                                 </div>
                                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 mt-auto">Electricity</p>
                                 {isEditing ? (
-                                    <input type="number" name="elecBill" value={formData.elecBill} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-sm font-bold outline-none" aria-label="Electricity bill" />
+                                    <input type="number" disabled={Boolean(records.meters?.elec)} name="elecBill" value={formData.elecBill} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-sm font-bold outline-none" aria-label="Electricity bill" />
                                 ) : (
                                     <p className="text-lg font-bold text-slate-900">{formatCurrency(records.elecBill)}</p>
                                 )}
@@ -425,7 +430,7 @@ export default function OwnedUnitSheet({ buildingId, buildingName, revision, uni
                                 </div>
                                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 mt-auto">Water</p>
                                 {isEditing ? (
-                                    <input type="number" name="waterBill" value={formData.waterBill} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-sm font-bold outline-none" aria-label="Water bill" />
+                                    <input type="number" disabled={Boolean(records.meters?.water)} name="waterBill" value={formData.waterBill} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-sm font-bold outline-none" aria-label="Water bill" />
                                 ) : (
                                     <p className="text-lg font-bold text-slate-900">{formatCurrency(records.waterBill)}</p>
                                 )}

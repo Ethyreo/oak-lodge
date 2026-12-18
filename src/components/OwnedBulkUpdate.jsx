@@ -1,3 +1,5 @@
+import MeterInputs from './MeterInputs';
+import { meterCharge, paymentSummary } from '../domain/billing';
 import React, { useState } from 'react';
 import { CalendarDays, Droplet, IndianRupee, Save, Trash2, Users, Zap } from 'lucide-react';
 import clsx from 'clsx';
@@ -5,7 +7,7 @@ import { addTenant, replaceTenantStay, tenantAt, billForMonth, cycleForMonth, is
 
 import { getCurrentBillingMonth } from '../utils/dateUtils';
 
-const STATUSES = ['paid', 'unpaid', 'overdue'];
+const STATUSES = ['paid', 'unpaid', 'overdue', 'unknown'];
 
 function bill(value) {
     const amount = Number(value);
@@ -44,6 +46,7 @@ function buildMonthDraft(units, month) {
             elecBill: record.elecBill || 0,
             waterBill: record.waterBill || 0,
             garbageBill: record.garbageBill || 0,
+            meters: { ...record.meters },
             includesUtilities: false,
             isCustomRent: record.rentAmount != null,
         };
@@ -107,7 +110,26 @@ export default function OwnedBulkUpdate({ units, revision, onSave, buildingName 
         setConfirmMonth(false);
         setMonthState((current) => {
             const row = { ...current.draft[unitId], [field]: value };
+            if (field === 'meter') {
+                const { key, meter } = value;
+                delete row.meter;
+                const amount = key + 'Bill';
+                if (meter && !row.meters[key]) row['manual' + key] = row[amount];
+                row.meters = { ...row.meters };
+                if (meter) {
+                    row.meters[key] = meter;
+                    try { row[amount] = meterCharge(meter).charge; } catch { row[amount] = ''; }
+                } else {
+                    delete row.meters[key];
+                    row[amount] = row['manual' + key] ?? row[amount];
+                }
+            }
             if (field === 'includesUtilities') {
+                row.meters = { ...row.meters };
+                if (value) {
+                    row.previousMeter = row.meters.water;
+                    delete row.meters.water;
+                } else if (row.previousMeter) row.meters.water = row.previousMeter;
                 if (value) {
                     row.previousWater = row.waterBill;
                     row.previousGarbage = row.garbageBill;
@@ -186,10 +208,12 @@ export default function OwnedBulkUpdate({ units, revision, onSave, buildingName 
 
     const markAllPaid = () => {
         setConfirmMonth(false);
+        const locked = new Set(visible.filter(u => u.monthlyRecords[month]?.payments?.length).map(u => u.id));
+        setNotice(locked.size ? 'Units with recorded payments keep their balances.' : '');
         setMonthState((current) => {
             const draft = { ...current.draft };
             Object.keys(draft).forEach((unitId) => {
-                draft[unitId] = { ...draft[unitId], rentStatus: 'paid' };
+                if (!locked.has(unitId)) draft[unitId] = { ...draft[unitId], rentStatus: 'paid' };
             });
             return { ...current, draft };
         });
@@ -261,6 +285,7 @@ export default function OwnedBulkUpdate({ units, revision, onSave, buildingName 
                             Mark all paid
                         </button>
                     </div>
+                    <p className="text-sm text-slate-600 mb-4">Enter manual charges or tick a meter to calculate usage. Check the prior reading and rate before saving. Edit installments in Payments.</p>
                     <div className="overflow-x-auto">
                         <div className="min-w-[860px]">
                             <div className="grid grid-cols-[1.3fr_0.9fr_0.8fr_1fr_0.8fr_0.8fr_0.8fr_0.8fr] gap-3 mb-3 pb-3 border-b border-slate-100 text-[10px] font-bold uppercase tracking-widest text-slate-400">
@@ -277,6 +302,9 @@ export default function OwnedBulkUpdate({ units, revision, onSave, buildingName 
                                 {visible.map((unit) => {
                                     const draft = monthDraft[unit.id];
                                     if (!draft) return null;
+                                    const balance = paymentSummary(unit.monthlyRecords[month]);
+                                    const locked = balance.payments.length > 0;
+                                    const invalidMeter = Object.keys(draft.meters).some(key => draft[key + 'Bill'] === '');
                                     const total = bill(draft.isCustomRent ? draft.rentAmount : (cycleForMonth(unit.rentCycles, month)?.amount ?? 0))
                                         + bill(draft.elecBill)
                                         + bill(draft.waterBill)
@@ -288,25 +316,28 @@ export default function OwnedBulkUpdate({ units, revision, onSave, buildingName 
                                                 <p className="text-[10px] text-slate-500">Unit {unit.id}</p>
                                             </div>
                                             <label className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                                <input type="checkbox" checked={draft.isCustomRent} onChange={(event) => setMonthField(unit.id, 'isCustomRent', event.target.checked)} aria-label={`Custom rent ${unit.id}`} />
+                                                <input type="checkbox" disabled={locked} checked={draft.isCustomRent} onChange={(event) => setMonthField(unit.id, 'isCustomRent', event.target.checked)} aria-label={`Custom rent ${unit.id}`} />
                                                 Custom
                                             </label>
-                                            <select value={draft.rentStatus} onChange={(event) => setMonthField(unit.id, 'rentStatus', event.target.value)} aria-label={`Rent status ${unit.id}`} className={clsx('text-xs font-bold uppercase rounded-lg px-1 py-2 border text-center', draft.rentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : draft.rentStatus === 'overdue' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200')}>
+                                            <select disabled={locked} value={locked ? balance.status : draft.rentStatus} onChange={(event) => setMonthField(unit.id, 'rentStatus', event.target.value)} aria-label={`Rent status ${unit.id}`} className={clsx('text-xs font-bold uppercase rounded-lg px-1 py-2 border text-center', draft.rentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : draft.rentStatus === 'overdue' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200')}>
+                                                {locked && balance.status === "partial" && <option value="partial">Partial</option>}
                                                 <option value="paid">Paid</option>
                                                 <option value="unpaid">Unpaid</option>
                                                 <option value="overdue">Overdue</option>
+                                                <option value="unknown">Unknown</option>
                                             </select>
                                             {draft.isCustomRent ? (
-                                                <input type="number" min="0" value={draft.rentAmount} onChange={(event) => setMonthField(unit.id, 'rentAmount', event.target.value)} aria-label={`Rent amount ${unit.id}`} className="min-w-0 border border-amber-300 rounded-lg px-2 py-2 text-sm font-bold text-center" />
+                                                <input type="number" min="0" disabled={locked} value={draft.rentAmount} onChange={(event) => setMonthField(unit.id, 'rentAmount', event.target.value)} aria-label={`Rent amount ${unit.id}`} className="min-w-0 border border-amber-300 rounded-lg px-2 py-2 text-sm font-bold text-center" />
                                             ) : (
                                                 <div className="bg-slate-50 border border-slate-100 rounded-lg px-2 py-2 text-center text-sm font-bold">{(cycleForMonth(unit.rentCycles, month)?.amount ?? 0)}</div>
                                             )}
-                                            <input type="number" min="0" value={draft.elecBill} onChange={(event) => setMonthField(unit.id, 'elecBill', event.target.value)} aria-label={`Electricity ${unit.id}`} className="min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm font-bold text-center" />
-                                            <input type="number" min="0" value={draft.waterBill} disabled={draft.includesUtilities} onChange={(event) => setMonthField(unit.id, 'waterBill', event.target.value)} aria-label={`Water ${unit.id}`} className="min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm font-bold text-center disabled:bg-slate-100" />
+                                            <input type="number" min="0" disabled={Boolean(draft.meters.elec)} value={draft.elecBill} onChange={(event) => setMonthField(unit.id, 'elecBill', event.target.value)} aria-label={`Electricity ${unit.id}`} className="min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm font-bold text-center" />
+                                            <input type="number" min="0" value={draft.waterBill} disabled={draft.includesUtilities || Boolean(draft.meters.water)} onChange={(event) => setMonthField(unit.id, 'waterBill', event.target.value)} aria-label={`Water ${unit.id}`} className="min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm font-bold text-center disabled:bg-slate-100" />
                                             <input type="number" min="0" value={draft.garbageBill} disabled={draft.includesUtilities} onChange={(event) => setMonthField(unit.id, 'garbageBill', event.target.value)} aria-label={`Garbage ${unit.id}`} className="min-w-0 border border-slate-200 rounded-lg px-2 py-2 text-sm font-bold text-center disabled:bg-slate-100" />
                                             <div className="bg-slate-900 text-white rounded-lg px-2 py-2 text-center text-sm font-bold flex items-center justify-center gap-1">
-                                                <IndianRupee size={12} />{total}
+                                                <IndianRupee size={12} />{invalidMeter ? '—' : total.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                                             </div>
+                                            <MeterInputs unit={unit} month={month} draft={draft} change={(key, meter) => setMonthField(unit.id, 'meter', { key, meter })}/>
                                         </div>
                                     );
                                 })}

@@ -1,3 +1,4 @@
+import { paymentSummary, money, meterText } from '../domain/billing';
 import { useState } from 'react';
 import { historyPage } from '../services/buildingStore';
 
@@ -36,10 +37,17 @@ export default function VersionHistory({ buildingId, unit, disabled, onRestore }
                     <p>{row.unit.floorName} · {row.unit.type} · {row.unit.contact}</p>
                     {row.unit.tenants.map(t => <p key={t.id}>{t.name} · {t.joinMonth} to {t.leaveMonth || 'present'}</p>)}
                     {row.unit.rentCycles.map(r => <p key={r.startMonth}>{r.startMonth} · ₹{r.amount}</p>)}
-                    {Object.entries(row.unit.monthlyRecords).sort().map(([m,r]) => <p key={m}>{m} · {r.tenantName} · Rent {r.rentAmount ?? 'unknown'} · {r.rentStatus} · Utilities ₹{r.elecBill+r.waterBill+r.garbageBill}</p>)}
+                    {Object.entries(row.unit.monthlyRecords).sort().map(([m,r]) => {
+                        const balance = paymentSummary(r);
+                        return <div key={m} className="break-words">
+                            <p>{m} · {r.tenantName} · Rent {r.rentAmount ?? 'unknown'} · {balance.status} · Collected {money(balance.paid)} · Due {balance.due == null ? 'unknown' : money(balance.due)}</p>
+                            {balance.payments.map(p => <p key={p.id}>{p.date} · {p.method} · {p.reference} · {money(p.amount)}</p>)}
+                            <p>Utilities {money(r.elecBill+r.waterBill+r.garbageBill)} · Electricity {meterText(r.meters?.elec)} · Water {meterText(r.meters?.water)}</p>
+                        </div>;
+                    })}
                 </details>
                 {choice === row.id ? <>
-                    <p role="alert">Replace the entire unit with this version? Later changes will stay in history.</p>
+                    <p role="alert">Replace the entire unit with this version, including all payments and readings? Later changes will stay in history.</p>
                     <button type="button" className={button} disabled={disabled || busy} onClick={async () => {
                         if (await onRestore({ ...row.unit, original: unit.original })) {
                             setPage(null);

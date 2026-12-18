@@ -2,7 +2,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const MiB=1024**2
-function model({owners,buildings=owners,units,versions=12,opens=4,rounds=1,replay=0,cold=false,downloadKB=480}) {
+function model({owners,buildings=owners,units,versions=12,opens=4,rounds=1,replay=0,cold=false,downloadKB=480,docKiB=6}) {
   for(const n of [owners,buildings,units,versions,opens,rounds,replay,downloadKB]) assert.ok(Number.isSafeInteger(n)&&n>=0)
   const changes=units*rounds
   const history=units*versions+changes
@@ -17,9 +17,9 @@ function model({owners,buildings=owners,units,versions=12,opens=4,rounds=1,repla
   const reads=backup+opens*visit+3*changes+11*owners
   const writes=changes*2+(cold?current:0)
   // Assumed average storage envelopes with index exemptions, including remaining indexes.
-  const storageMiB=Math.ceil((current*16384+history*8192)/MiB)
-  // Assume a 6 KiB response per doc plus 25% transport allowance, every day for 31 days.
-  const transferMiB=Math.ceil((backup+opens*visit+changes+11*owners)*7680*31/MiB)
+  const storageMiB=Math.ceil((current*Math.max(16,docKiB+2)+history*(docKiB+2))/1024)
+  // Mean document size plus 25% transport allowance, every day for 31 days.
+  const transferMiB=Math.ceil((backup+opens*visit+changes+11*owners)*docKiB*1.25*31/1024)
   // Measured initial gzip payload ~441 kB. Assume cold opens, with separate export stress case.
   const hostingMB=Math.ceil(owners*opens*downloadKB*31/1000)
   const fractions={reads:reads/50000,writes:writes/20000,storage:storageMiB/1024,
@@ -39,6 +39,13 @@ const twoBuildings=model({...mixed,buildings:240,units:2016,replay:4032})
 const threeSmall=model({...mixed,buildings:360,units:2880})
 const threeFull=model({...mixed,buildings:360,units:28800})
 console.table({typical,overlapping,onboarding,older,heavy,allAssets,twoBuildings,threeSmall,threeFull})
+// One billing update and two separate receipts per unit. This repeats daily for the transfer stress case.
+const split={owners:120,buildings:240,units:2016,rounds:3,replay:4032,versions:36,docKiB:10}
+const smallSplit=model({...split,owners:10,buildings:20,units:168,replay:336})
+const largeSplit=model(split)
+console.table({smallSplit,largeSplit})
+assert.equal(smallSplit.result,'within model')
+assert.equal(largeSplit.result,'over quota')
 assert.equal(twoBuildings.result,'within model')
 assert.equal(threeSmall.result,'within model')
 assert.equal(threeFull.result,'over quota')

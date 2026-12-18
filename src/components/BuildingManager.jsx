@@ -1,3 +1,4 @@
+import { paymentSummary } from '../domain/billing';
 import { VerifyEmail } from './AccountTools';
 import { Building2, Plus } from 'lucide-react';
 import Directory from './Directory';
@@ -40,15 +41,18 @@ function ledgerRows(units, month) {
         months.add(month);
         return [...months].map((billingMonth) => {
             const record = unit.monthlyRecords?.[billingMonth] || {};
+            const rent = rentDueForMonth(unit, billingMonth);
+            const balance = paymentSummary(record, rent);
             return {
+                balance, meters: record.meters, overdue: record.rentStatus === 'overdue',
                 BillingMonth: billingMonth,
                 hasTenant: Boolean(record.tenantName || tenantAt(unit, billingMonth)),
                 hasSavedAmount: record.rentAmount != null,
                 UnitID: unit.id,
                 UnitName: unit.name,
                 TenantName: record.tenantName || tenantAt(unit, billingMonth)?.name || 'Vacant',
-                RentStatus: record.rentStatus || 'unknown',
-                RentAmount: rentDueForMonth(unit, billingMonth),
+                RentStatus: balance.status,
+                RentAmount: rent,
                 Electricity: Number(record.elecBill) || 0,
                 Water: Number(record.waterBill) || 0,
                 Garbage: Number(record.garbageBill) || 0,
@@ -59,6 +63,7 @@ function ledgerRows(units, month) {
 
 function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, navigation, saving }) {
     const { filters } = useFilters();
+    const [paymentMonth, setPaymentMonth] = useState(null);
     const [selectedUnitId, setSelectedUnitId] = useState(null);
     const [panel, setPanel] = useState('home');
     const month = getCurrentBillingMonth();
@@ -114,7 +119,10 @@ function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, nav
                 <>
                     <FilterBar building={view} />
                     <Dashboard building={view} />
-                    <LedgerTable ledgerData={rows} documentTitle={building.name} />
+                    <LedgerTable onBilling={row => {
+                        setPaymentMonth(row.BillingMonth);
+                        setSelectedUnitId(row.UnitID);
+                    }} ledgerData={rows} documentTitle={building.name} />
                 </>
             )}
             <AnimatePresence>
@@ -123,7 +131,8 @@ function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, nav
                         key={selectedUnit.id}
                         buildingId={building.id} buildingName={building.name} revision={updateTrigger}
                         unit={selectedUnit}
-                        onClose={() => setSelectedUnitId(null)}
+                        initialMonth={paymentMonth}
+                        onClose={() => { setPaymentMonth(null); setSelectedUnitId(null); }}
                         onPersist={onPersist}
                     />
                 )}
