@@ -4,7 +4,7 @@ Oak Lodge is a free building manager for a single property. Each manager signs i
 
 ## First building
 
-1. Create an account. Select **Send verification link**, open the link in your inbox, then select **Check verification**. Enter a building name and set floor names, levels and counts carefully. You can have up to 80 units total. Floor counts and levels are fixed after creation.
+1. Create an account. Select **Send verification link**, check your inbox and spam folder, open the latest link and select **Complete verification** if prompted. Return to the app and select **Check verification**. Enter a building name and set floor names, levels and counts carefully. You can have up to 80 units total. Floor counts and levels are fixed after creation.
 2. Select a unit in the map. Edit its label, meter details, current lease or payment status. Save the unit. Use **Add rent record** for a new rate starting in a later month.
 3. Add tenants from the unit or **Bulk update**. A move-out month includes that month. A new open stay closes the previous open stay one month before the new arrival. Use the directory to find former tenants.
 4. In **Bulk update → Monthly bills**, select the month. Review every unit, including vacancies. A new month creates a row for every visible unit. Custom rent overrides the lease for that bill. Mark all paid changes the draft. Save each tab before moving on. Replacing an existing bill requires a second click.
@@ -34,7 +34,7 @@ MIT. You can use, modify and redistribute the software, including commercially. 
 
 ## Hosting your own instance
 
-Create a Firebase project with a web app, a Firestore database and Email/Password sign-in. Copy `.env.example` to `.env.local` and fill in the four Firebase web settings before building. Check authorized domains and email action templates in Authentication. For optional App Check monitoring set VITE_APP_CHECK_SITE_KEY to your own reCAPTCHA Enterprise score key and register your web app and hostnames. Review token metrics before enforcing. The web app needs only Firebase web settings. Keep all administrator credentials out of the browser. Select your own project explicitly. Hosting and Firebase usage are subject to your project's quotas.
+Create a Firebase project with a web app, a Firestore database and Email/Password sign-in. Copy `.env.example` to `.env.local` and fill in the four Firebase web settings before building. Check authorized domains and email action templates in Authentication. If using a custom sender, set VITE_AUTH_EMAIL_FROM to its verified public address before building. This changes only the instructions. Firebase controls delivery. For optional App Check monitoring set VITE_APP_CHECK_SITE_KEY to your own reCAPTCHA Enterprise score key and register your web app and hostnames. Review token metrics before enforcing. The web app needs only Firebase web settings. Keep all administrator credentials out of the browser. Select your own project explicitly. Hosting and Firebase usage are subject to your project's quotas.
 
 ```sh
 firebase login
@@ -45,3 +45,15 @@ firebase hosting:clone YOUR_SITE:review YOUR_SITE:live
 ```
 
 Review the preview before running the last command. The preview uses the configured database. Use a separate staging project for routine testing. Read [operations and data model](docs/OPERATIONS.md) for release checks and recovery.
+
+## Additional release checks
+
+With Node 24+, Java 21 and Firebase CLI, launch the 120-account test in its own disposable session. It requires the demo project and loopback emulator endpoints. The test covers simulated email verification, bulk billing, simultaneous payments, cross-account denial, conflicting edits and reloaded history. Local timings measure this computer and emulator.
+
+```sh
+firebase emulators:exec --project demo-oak-lodge --only firestore,auth --config firebase.test.json "node scripts/check-load.mjs"
+npm run build
+node scripts/check-ad-boundary.mjs
+```
+
+Read [public content guidance](docs/PUBLIC-CONTENT.md) before planning sponsorships or advertising. The private app stays ad-free.

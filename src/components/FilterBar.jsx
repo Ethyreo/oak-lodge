@@ -26,6 +26,7 @@ const MultiSelectPopover = ({ label, options = [], selected = [], onChange, isDr
         <div className="relative flex-1">
             <button
                 onClick={onToggle}
+                aria-expanded={isDropOpen}
                 className="flex items-center gap-2 w-full px-4 py-3 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-xl text-sm text-slate-700 font-medium transition-colors shadow-sm justify-between"
             >
                 <div className="flex flex-col items-start gap-1 w-full overflow-hidden">
@@ -37,7 +38,7 @@ const MultiSelectPopover = ({ label, options = [], selected = [], onChange, isDr
             {isDropOpen && (
                 <>
                     {/* Invisible Backdrop to catch outside clicks */}
-                    <div className="fixed inset-0 z-40" onClick={onToggle}></div>
+                    <button type="button" aria-label={`Close ${label} filter`} className="fixed inset-0 z-40" onClick={onToggle} />
 
                     <div className="absolute flex flex-col top-full left-0 mt-2 min-w-[220px] bg-white border border-slate-200 shadow-xl rounded-xl z-50 overflow-hidden py-1">
                         <div className="px-3 py-2 border-b border-slate-100 flex justify-between items-center bg-slate-50">
@@ -81,6 +82,14 @@ export default function FilterBar({ building }) {
     const { filters, updateFilter, resetFilters } = useFilters();
     const [isOpen, setIsOpen] = React.useState(false);
     const [openDropdown, setOpenDropdown] = React.useState(null);
+    React.useEffect(() => {
+        if (!openDropdown) return;
+        const close = event => {
+            if (event.key === 'Escape') setOpenDropdown(null);
+        };
+        document.addEventListener('keydown', close);
+        return () => document.removeEventListener('keydown', close);
+    }, [openDropdown]);
 
     if (!source?.floors) return null;
 
@@ -115,9 +124,9 @@ export default function FilterBar({ building }) {
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
                         className="relative z-30"
                     >
                         <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">

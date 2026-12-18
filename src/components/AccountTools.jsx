@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getIdToken, reload, sendEmailVerification } from 'firebase/auth';
 import { doc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
@@ -9,18 +9,60 @@ const secondary = 'text-sm rounded-xl border border-slate-300 px-4 py-2.5 font-s
 export function VerifyEmail() {
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
+    const [remaining, setRemaining] = useState(0);
+    const uid = auth.currentUser?.uid;
+    const key = 'oak-verification:' + uid;
+    const project = auth.app.options.projectId;
+    const sender = (import.meta.env.PROD && import.meta.env.VITE_AUTH_EMAIL_FROM?.trim())
+        || `noreply@${project}.firebaseapp.com`;
+    // Keep both verification panels and other tabs in sync without storing an email or token.
+    useEffect(() => {
+        function sync() {
+            try {
+                const wait = Number(localStorage.getItem(key)) - Date.now();
+                setRemaining(wait > 0 && wait <= 60000 ? Math.ceil(wait / 1000) : 0);
+            } catch { /* Storage may be blocked. Firebase still enforces its limits. */ }
+        }
+        sync();
+        const timer = setInterval(sync, 1000);
+        window.addEventListener('storage', sync);
+        window.addEventListener('oak-verification', sync);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener('storage', sync);
+            window.removeEventListener('oak-verification', sync);
+        };
+    }, [key]);
     async function act(send) {
+        if (busy || (send && remaining)) return;
         setBusy(true);
         try {
             const user = auth.currentUser;
+            if (!user || user.uid !== uid) return;
             await reload(user);
+            if (auth.currentUser !== user) return;
             if (user.emailVerified) {
                 await getIdToken(user, true);
                 window.location.reload();
                 return;
             }
-            if (send) await sendEmailVerification(user);
-            setNotice(send ? 'Link sent. Check your inbox and spam folder, then return here.' : 'Your email is still unverified. Open the latest link and check again.');
+            if (send) {
+                const settings = import.meta.env.PROD && window.location.protocol === 'https:'
+                    ? { url: window.location.origin + '/' } : undefined;
+                try {
+                    await sendEmailVerification(user, settings);
+                } catch (error) {
+                    if (!settings || error.code !== 'auth/unauthorized-continue-uri') throw error;
+                    await sendEmailVerification(user);
+                }
+                try {
+                    localStorage.setItem(key, String(Date.now() + 60000));
+                    window.dispatchEvent(new Event('oak-verification'));
+                } catch { /* The link has already been sent. */ }
+                setNotice('Link sent. Check your inbox and spam folder for the latest message.');
+            } else {
+                setNotice('Your email is still unverified. Open the latest link and select Complete verification, then check again.');
+            }
         } catch (e) {
             setNotice(e.code === 'auth/too-many-requests' ? 'Please wait before requesting another link.' : 'Could not verify your email. Check your connection or sign in again.');
         } finally { setBusy(false); }
@@ -28,8 +70,13 @@ export function VerifyEmail() {
     return <section className="p-5 bg-white border border-slate-200 rounded-2xl space-y-3">
         <h2 className="font-bold text-xl">Verify your email</h2>
         <p className="text-sm break-words">Confirm {auth.currentUser?.email} before creating a property or sending a private request. Existing buildings remain available.</p>
+        <ol className="list-decimal pl-5 text-sm space-y-2 text-slate-700">
+            <li>Send a link below. Check your inbox and spam for a message from <strong className="break-all">{sender}</strong>. The subject may mention <span className="break-all">{project}</span>.</li>
+            <li>Open the latest email link. On the Firebase page, select <strong>Complete verification</strong> if prompted.</li>
+            <li>Return to Oak Lodge and select <strong>Check verification</strong>. This refreshes the page.</li>
+        </ol>
         <div className="flex gap-2 flex-wrap">
-            <button type="button" disabled={busy} onClick={() => act(true)} className={button}>Send verification link</button>
+            <button type="button" disabled={busy || remaining > 0} onClick={() => act(true)} className={button}>{remaining ? 'Resend in ' + remaining + 's' : 'Send verification link'}</button>
             <button type="button" disabled={busy} onClick={() => act(false)} className={secondary}>Check verification</button>
         </div>
         {notice && <p role="status" className="text-sm">{notice}</p>}
