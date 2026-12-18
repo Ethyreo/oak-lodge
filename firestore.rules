@@ -84,6 +84,34 @@ service cloud.firestore {
         && request.resource.data.name.size() < 120;
       allow delete: if false;
 
+      // One small, append-only activity log per property and reporting year.
+      match /operations/{year} {
+        function validEntry(e) {
+          return e is map && e.keys().hasOnly(['kind','id','date','unitId','title','notes','category','status','amount','due','task'])
+            && e.id is string && e.id.matches('[a-f0-9-]{36}')
+            && e.date is string && e.date.matches(year + '-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+            && e.unitId is string && e.unitId.size() <= 80 && !e.unitId.matches('.*[/].*')
+            && e.title is string && e.title.size() > 0 && e.title.size() <= 100
+            && e.notes is string && e.notes.size() <= 240 && e.amount is int
+            && e.due is string && e.task is string
+            && ((e.kind == 'Maintenance' && e.status in ['Open','In progress','Done','Cancelled']
+                && e.amount == 0 && e.task == '' && e.category in ['Normal','Urgent']
+                && (e.due == '' || e.due.matches('[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}')))
+              || (e.kind == 'Expense' && e.status in ['Paid','Void'] && e.amount > 0 && e.amount <= 10000000000
+                && e.due == '' && (e.task == '' || e.task.matches('[a-f0-9-]{36}'))
+                && e.category in ['Repairs','Cleaning','Utilities','Supplies','Taxes','Insurance','Other']));
+        }
+        function appendOnly() {
+          let events = request.resource.data.events;
+          let previous = resource == null ? [] : resource.data.events;
+          return year.matches('[1-9][0-9]{3}') && request.resource.data.keys().hasOnly(['events'])
+            && events is list && events.size() == previous.size() + 1 && events.size() <= 500
+            && validEntry(events[previous.size()]) && events == previous.concat([events[previous.size()]]);
+        }
+        allow get: if buildingOwner(buildingId);
+        allow create, update: if buildingOwner(buildingId) && appendOnly();
+      }
+
       match /units/{unitId} {
         match /history/{revision} {
           allow read: if buildingOwner(buildingId);

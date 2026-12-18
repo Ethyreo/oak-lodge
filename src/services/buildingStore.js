@@ -2,6 +2,7 @@ import {
     collection,
     doc,
     getDocsFromServer,
+    getDocFromServer,
     orderBy, limit, startAfter,
     query,
     serverTimestamp,
@@ -11,6 +12,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { checkBilling } from '../domain/billing';
+import { packHistory, unpackHistory } from '../domain/history';
+import { limitPerYear } from '../domain/operations';
 import { createBuildingDraft, normalizeRentCycles, normalizeTenants, isMonth, validMoney } from '../domain/building';
 import { getCurrentBillingMonth } from '../utils/dateUtils';
 
@@ -158,6 +161,19 @@ export async function createOwnedBuilding(uid, input, existing = []) {
     try {
         await batch.commit();
     } catch (error) {
+        // A lost acknowledgement can cause the SDK to repeat a successful
+        // creation. Never replay it ourselves. Only accept the exact empty
+        // building we requested, read back through this owner's permissions.
+        if (['permission-denied','unavailable','deadline-exceeded'].includes(error.code)) {
+            const summaries = await listOwnedBuildings(uid).catch(() => []);
+            const match = summaries.find(b => b.id === id && b.name === draft.name && b.unitIds?.length === units.length);
+            if (match) {
+                const found = await loadBuildingUnits(match).catch(() => null);
+                if (found && units.every(u => sameData(u.original, found.units.find(v => v.id === u.id)?.original))) {
+                    return found;
+                }
+            }
+        }
         if (error.code !== 'permission-denied') throw error;
         throw new Error('Building could not be created. Check verification and reload to see changes from other tabs.');
     }
@@ -199,17 +215,21 @@ function canonical(value) {
     return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
 }
 
+function sameData(a, b) {
+    return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
 export async function historyPage(buildingId, unitId, cursor) {
     const parts = [orderBy('savedAt', 'desc')];
     if (cursor) parts.push(startAfter(cursor));
-    const page = await getDocsFromServer(query(collection(db, 'buildings', buildingId, 'units', unitId, 'history'), ...parts, limit(10)));
+    const page = await getDocsFromServer(query(collection(db, 'buildings', buildingId, 'units', unitId, 'history'), ...parts, limit(3)));
     return {
-        rows: page.docs.map(item => ({
+        rows: await Promise.all(page.docs.map(async item => ({
             id: item.id,
             when: item.data().savedAt.toDate().toLocaleString(),
-            unit: presentUnit(unitId, item.data().before),
-        })),
-        cursor: page.size === 10 ? page.docs.at(-1) : null,
+            unit: presentUnit(unitId, await unpackHistory(item.data().before)),
+        }))),
+        cursor: page.size === 3 ? page.docs.at(-1) : null,
     };
 }
 
@@ -219,26 +239,56 @@ export async function saveUnit(buildingId, unit) {
 }
 
 export async function saveUnits(buildingId, units) {
-    const changes = units.map(unit => {
+    const changes = await Promise.all(units.map(async unit => {
         const ref = doc(db, 'buildings', buildingId, 'units', unit.id);
         const saved = presentUnit(unit.id, unit);
         const payload = unitPayload(saved);
-        return { ref, saved, payload, original: unit.original };
-    });
+        return { ref, saved, payload, original: unit.original, before: await packHistory(unit.original) };
+    }));
     // An owner-visible version and its replacement commit together, including bulk edits.
     await runTransaction(db, async transaction => {
         const snapshots = await Promise.all(changes.map(change => transaction.get(change.ref)));
         snapshots.forEach((snapshot, index) => {
-            if (!snapshot.exists() || JSON.stringify(canonical(snapshot.data())) !== JSON.stringify(canonical(changes[index].original))) {
+            if (!snapshot.exists() || !sameData(snapshot.data(), changes[index].original)) {
                 throw new Error('A unit changed since you opened this page. Reload before saving again.');
             }
         });
-        changes.forEach(({ ref, payload }, i) => {
+        changes.forEach(({ ref, payload, original, before }) => {
+            if (sameData(payload, original)) return;
             transaction.set(doc(collection(ref, 'history')), {
-                before: snapshots[i].data(), savedAt: serverTimestamp(),
+                before, savedAt: serverTimestamp(),
             });
             transaction.set(ref, payload);
         });
     });
     return changes.map(({ saved, payload }) => ({ ...saved, original: payload }));
+}
+
+function logRef(buildingId, year) {
+    if (!/^[1-9]\d{3}$/.test(year)) throw new Error('Choose a valid year.');
+    return doc(db, 'buildings', buildingId, 'operations', year);
+}
+
+export async function readLog(buildingId, year) {
+    return (await getDocFromServer(logRef(buildingId, year))).data()?.events ?? [];
+}
+
+export async function appendEntry(buildingId, year, events, entry) {
+    if (events.length >= limitPerYear) throw new Error('This year is full.');
+    // Rules require the existing list plus exactly one new entry. Concurrent
+    // writers cannot truncate, replace or reorder it. No pre-write read.
+    const next = [...events, entry];
+    const batch = writeBatch(db);
+    batch.set(logRef(buildingId, year), { events: next });
+    try {
+        await batch.commit();
+    } catch (err) {
+        if (['permission-denied','unavailable','deadline-exceeded'].includes(err.code)) {
+            const fresh = await readLog(buildingId,year).catch(() => null);
+            if (sameData(fresh, next)) return fresh;
+        }
+        if (err.code === 'permission-denied') throw new Error('Save rejected. Refresh the log and review changes before trying again.');
+        throw err;
+    }
+    return next;
 }

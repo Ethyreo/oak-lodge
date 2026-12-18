@@ -15,6 +15,7 @@ import LedgerTable from './LedgerTable';
 import OwnedBulkUpdate from './OwnedBulkUpdate';
 import OwnedUnitSheet from './OwnedUnitSheet';
 import RentAlert from './RentAlert';
+import Operations from './Operations';
 
 const emptyFloor = (level) => ({
     level: String(level),
@@ -68,13 +69,13 @@ function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, nav
     const [panel, setPanel] = useState('home');
     const month = getCurrentBillingMonth();
     const floorGroups = useMemo(() => groupFloors(building.units), [building.units]);
-    const view = useMemo(() => ({ floors: floorGroups }), [floorGroups]);
+    const view = useMemo(() => ({ floors: floorGroups, name: building.name }), [floorGroups, building.name]);
     const rows = useMemo(() => ledgerRows(building.units, month), [building.units, month]);
     const selectedUnit = building.units.find((unit) => unit.id === selectedUnitId) || null;
 
     return (
         <div>
-            {navigation(Boolean(selectedUnit) || panel === 'bulk' || saving)}
+            {navigation(Boolean(selectedUnit) || panel === 'bulk' || panel === 'operations' || saving)}
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight break-words">{building.name}</h2>
             <p className="text-xs text-slate-500 font-medium mt-1 mb-4">{building.units.length} {building.units.length === 1 ? 'unit' : 'units'}</p>
             {panel === 'home' && <>
@@ -95,7 +96,8 @@ function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, nav
                 }}
             />
             </>}
-            <div className="flex flex-wrap gap-2 justify-end mb-4">
+            {panel !== 'operations' && <div className="flex flex-wrap gap-2 justify-end mb-4">
+                {panel === 'home' && <button onClick={() => setPanel('operations')} className="bg-teal-800 text-white font-bold px-4 py-2 rounded-xl">Maintenance &amp; expenses</button>}
                 {panel === 'home' && <button onClick={() => setPanel('directory')} className="bg-white font-semibold px-4 py-2 rounded-xl border border-slate-200">Tenant directory</button>}
                 <button
                     type="button" disabled={saving}
@@ -107,8 +109,9 @@ function OwnedBuilding({ building, updateTrigger, onPersist, onPersistUnits, nav
                 >
                     {panel !== 'home' ? 'Back to dashboard' : 'Bulk update'}
                 </button>
-            </div>
-            {panel === 'directory' ? <Directory units={building.units} onSelect={setSelectedUnitId} /> : panel === 'bulk' ? (
+            </div>}
+            {panel === 'operations' ? <Operations building={building} onExit={() => setPanel('home')}/> :
+            panel === 'directory' ? <Directory units={building.units} onSelect={setSelectedUnitId} /> : panel === 'bulk' ? (
                 <OwnedBulkUpdate
                     buildingName={building.name}
                     units={building.units}

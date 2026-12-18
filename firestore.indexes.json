@@ -11,6 +11,7 @@
       ]
     },
     {"collectionGroup": "history", "fieldPath": "before", "indexes": []},
+    {"collectionGroup": "operations", "fieldPath": "events", "indexes": []},
     {"collectionGroup": "units", "fieldPath": "monthlyRecords", "indexes": []}
   ]
 }

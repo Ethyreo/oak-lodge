@@ -17,6 +17,15 @@ Existing accounts keep their original building and data. Choose **Add building**
 
 Choose **Active building** to switch. Close an open unit and finish bulk edits first. The active building controls the map, directory, ledger, history, receipts and exports. Unit numbers can repeat across buildings. Each tab remembers its selection when browser storage is available. If a building was created in a different tab, reload after saving your work. When prompted, choose the building you want to open. CSV exports retain Building as column ten, followed by rent collected, outstanding rent, installments, meters and the overdue flag.
 
+## Renewals, repairs and expenses
+
+1. Open **Renewal reminders** on the active building. Check past end dates and select a window up to 12 months ahead. **Review renewal** opens the unit. Add the next rate under **Rent records**, starting after the previous period. Running rates have no end date. The list uses the last fixed period per unit and may include former occupancies. Check the tenant before acting.
+2. **Download calendar** exports upcoming month-end dates with a seven-day reminder. Import the ICS file into a private calendar. Your calendar controls notifications. Files contain building and unit labels. Changes in the app do not update imported events. Oak Lodge sends no renewal emails or texts.
+3. Open **Maintenance & expenses**. Choose the reporting year before entering data. **Add repair** records a whole-building or unit issue, priority, reported date, optional due date, notes and status. Use **Edit repair** to mark it in progress, done or cancelled. Unfinished work stays in the year reported.
+4. **Log cost** links a payment to that repair. **Add expense** also works independently. Record actual costs once. Use notes for distinguishing references, leaving out sensitive details. Cross-year expenses can be entered in the payment year with a note mentioning the earlier repair. Linked records must share a year and location. Expenses do not affect tenant rent balances.
+5. Filter by month, location, status or search terms. The paid total excludes voided expenses and counts only the latest revision of each expense. Editing or voiding keeps earlier entries under **Entry history**. **Export log CSV** includes the filtered latest entries, including clearly marked voids when selected. Filter by Paid before summing the amount column externally.
+6. Each building supports 500 changes per reporting year, including corrections and status changes. The counter shows remaining capacity through the number used. Check before adding many entries. Use **Refresh log** after changes in another tab. Exports are private records. Keep them secure.
+
 ## Recording rent and meter bills
 
 1. In **Monthly bills**, choose the month and check each amount. Tick **Electricity meter** or **Water meter** to calculate usage. The previous month supplies the last reading and rate when available. Enter the closing reading and check the preview. For example, 112.625 minus 110.125 at ₹4.55 gives ₹11.38. Untick the meter to enter a manual charge. The included-water setting clears water and garbage charges for that bill.

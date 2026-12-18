@@ -1,5 +1,7 @@
 // Node 24+. A demo-only integration test. Never import the production Firebase bootstrap.
 import { addPayment, applyMeters, paymentSummary } from '../src/domain/billing.js'
+import { makeEntry, latestEntries, expenseTotal, renewals } from '../src/domain/operations.js'
+import { packHistory, unpackHistory } from '../src/domain/history.js'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { randomUUID } from 'node:crypto'
@@ -172,6 +174,35 @@ try{
   const neighbor=clients[(c.i+1)%count]
   await assert.rejects(c.store.historyPage('~2~'+neighbor.uid,'0-1'),{code:'permission-denied'})
  },count)
+ let rawBytes=0,packedBytes=0
+ await phase('repairsExpenses',async c=>{
+  const year='2025',units=c.house.units
+  const issue=makeEntry({kind:'Maintenance',date:'2025-01-01',title:'Repair',category:'Urgent',status:'Open',unitId:'0-1'},year,units,[])
+  const initial=await c.store.readLog(c.uid,year)
+  assert.deepEqual(initial,[])
+  const opened=await c.store.appendEntry(c.uid,year,initial,issue)
+  const cost=makeEntry({...issue,kind:'Expense',amount:'57.25',category:'Repairs',status:'Paid',task:issue.id},year,units,opened)
+  const saved=await c.store.appendEntry(c.uid,year,opened,cost)
+  assert.deepEqual(await c.store.appendEntry(c.uid,year,opened,cost),saved)
+  await assert.rejects(c.store.appendEntry(c.uid,year,opened,{...cost,id:randomUUID()}),/Refresh/)
+  const completed=makeEntry({...issue,status:'Done'},year,units,saved,issue)
+  await c.store.appendEntry(c.uid,year,saved,completed)
+  const events=await c.store.readLog(c.uid,year)
+  const active=latestEntries(events)
+  assert.equal(active.length,2)
+  assert.equal(expenseTotal(active),57.25)
+  assert.equal(active.find(e=>e.kind==='Maintenance').status,'Done')
+  assert.deepEqual(await c.store.readLog('~2~'+c.uid,year),[])
+  await assert.rejects(c.store.readLog(clients[(c.i+1)%count].uid,year),{code:'permission-denied'})
+  assert.equal(renewals(units.map(u=>({...u,rentCycles:[{startMonth:'2025-01',endMonth:'2026-12'}]})),'2026-11').length,c.size)
+  const sample=c.saved[0].original
+  const packed=await packHistory(sample)
+  assert.deepEqual(await unpackHistory(packed),sample)
+  rawBytes+=Buffer.byteLength(JSON.stringify(sample))
+  packedBytes+=Buffer.byteLength(JSON.stringify(packed))
+ },group)
+ assert.ok(packedBytes<rawBytes)
+ console.log('PASS sample version bytes',{rawBytes,packedBytes})
  const units=clients.reduce((a,c)=>a+c.size+2,0)
  console.log('PASS',JSON.stringify({owners:count,buildings:count*2,units,bills:units*12,unitJsonBytes:bytes,elapsedMs:Math.round(performance.now()-started)}))
 }finally{

@@ -57,6 +57,37 @@ try {
    })
  })
  const denied={code:'permission-denied'}
+ const activity=doc(db,base,'operations','2026')
+ const entry={id:randomUUID(),kind:'Maintenance',status:'Open',category:'Normal',amount:0,date:'2026-01-01',title:'Repair',notes:'',unitId:'0-1',due:'',task:''}
+ await setDoc(activity,{events:[entry]})
+ for(const client of [other,anon]) {
+   await assert.rejects(getDocFromServer(doc(client,activity.path)),denied)
+   await assert.rejects(setDoc(doc(client,activity.path),{events:[entry,entry]}),denied)
+ }
+ await assert.rejects(getDocsFromServer(collection(db,base,'operations')),denied)
+ await assert.rejects(deleteDoc(activity),denied)
+ await assert.rejects(setDoc(activity,{events:[]}),denied)
+ await assert.rejects(setDoc(activity,{events:[{...entry,title:'changed'},entry]}),denied)
+ await assert.rejects(setDoc(activity,{events:[entry,{...entry,amount:-1}]}),denied)
+ await assert.rejects(setDoc(doc(db,base,'operations','2025'),{events:[entry]}),denied)
+ await setDoc(activity,{events:[entry,{...entry,status:'Done'}]})
+ // Seed a near-full fictional year in the emulator, then use the normal client.
+ const logName='projects/demo-oak-lodge/databases/(default)/documents/'+base+'/operations/2025'
+ const sample={...entry,date:'2025-08-31',notes:'x'.repeat(240)}
+ const values=Array.from({length:499},()=>({...sample,id:randomUUID()}))
+ const seedYear=await fetch('http://127.0.0.1:8087/v1/projects/demo-oak-lodge/databases/(default)/documents:commit',{
+   method:'POST',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},
+   body:JSON.stringify({writes:[{update:{name:logName,fields:{events:{arrayValue:{values:values.map(row=>({
+     mapValue:{fields:Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='number'?{integerValue:String(v)}:{stringValue:v}]))}
+   }))}}}},currentDocument:{exists:false}}]})
+ })
+ assert.equal(seedYear.status,200)
+ const fullLog=doc(db,base,'operations','2025')
+ await setDoc(fullLog,{events:[...values,sample]})
+ await assert.rejects(setDoc(fullLog,{events:[...values,sample,sample]}),denied)
+ assert.equal((await getDocFromServer(fullLog)).data().events.length,500)
+ console.log('PASS near-full year, entry 500 accepted, 501 denied')
+ console.log('PASS annual log isolation, no listing, validation and append-only changes')
  await assert.rejects(getDocFromServer(doc(other,base)),denied)
  await assert.rejects(getDocFromServer(doc(other,base,'units',ids[0])),denied)
  await assert.rejects(setDoc(doc(other,base,'units',ids[0]),unit),denied)

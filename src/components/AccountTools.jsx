@@ -87,7 +87,7 @@ export function Privacy() {
     return <details className="text-sm text-slate-600 mt-4">
         <summary className="cursor-pointer font-semibold">Privacy and storage</summary>
         <div className="mt-3 space-y-2 leading-relaxed">
-            <p>Oak Lodge uses Firebase to store your profile, building details, tenant contacts, leases, bills, payment entries, meter readings, previous versions and support requests. Keep bank details, card numbers and passwords out of references. Google reCAPTCHA may process device and activity signals to prevent abuse.</p>
+            <p>Oak Lodge uses Firebase to store your profile, building details, tenant contacts, leases, bills, payment entries, meter readings, repairs, expenses, previous versions and support requests. Keep bank details, card numbers and passwords out of notes and references. Google reCAPTCHA may process device and activity signals to prevent abuse.</p>
             <p>Your data is restricted to your account and authorized service administrators. Only enter information you have permission to manage. Keep downloads private and sign out on shared devices.</p>
             <p>Removing a stay or bill keeps an earlier version. There is no scheduled expiry for saved records or backups. We cannot guarantee permanent availability. Keep your own exports.</p>
             <p>Sign in and open Account &amp; help to request access, correction, erasure or closure. An administrator reviews requests manually, including records in backups. A request alone does not erase anything.</p>
