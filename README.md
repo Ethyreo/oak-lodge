@@ -36,7 +36,7 @@ Choose **Active building** to switch. Close an open unit and finish bulk edits f
 
 ## Keeping records
 
-Open a unit to remove a stay or saved bill. Review the confirmation before removing it. A current-month estimate can still appear after its bill is removed. Use **Unit history → View history → Review version** to check previous values. Restoring replaces the whole unit, including any changes made since that version. The version you replace stays available. Earlier versions are stored from the first save made with this release. Saved bills can still identify a former tenant.
+Open a unit to remove a stay or saved bill. Review the confirmation before removing it. A current-month estimate can still appear after its bill is removed. Use **Unit history → View history → Review version** to check previous values. Restoring replaces the whole unit, including any changes made since that version. The version you replace stays available. Reload older tabs before editing. Use a current browser for compressed billing history. Opening a building leaves existing records unchanged. Saved bills can still identify a former tenant.
 
 Under **Account & help**, verified users can submit a private support, privacy or closure request. The latest request replaces the previous one. The person running the Firebase project handles these manually. A request does not automatically delete an account.
 
@@ -70,6 +70,8 @@ firebase hosting:clone YOUR_SITE:review YOUR_SITE:live
 Review the preview before running the last command. The preview uses the configured database. Use a separate staging project for routine testing. Read [operations and data model](docs/OPERATIONS.md) for release checks and recovery.
 
 ## Additional release checks
+
+Run `node scripts/check-horizon.mjs` for offline capacity estimates and a five-year restore simulation. See [storage and upgrade notes](docs/OPERATIONS.md) before deploying or rolling back.
 
 With Node 24+, Java 21 and Firebase CLI, launch the 120-account test in its own disposable session. It requires the demo project and loopback emulator endpoints. The test covers simulated email verification, bulk billing, simultaneous payments, cross-account denial, conflicting edits and reloaded history. Local timings measure this computer and emulator.
 

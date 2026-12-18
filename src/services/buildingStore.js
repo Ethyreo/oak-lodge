@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { checkBilling } from '../domain/billing';
-import { packHistory, unpackHistory } from '../domain/history';
+import { encodeChange, previousUnit, sameData, unpackHistory } from '../domain/history';
 import { limitPerYear } from '../domain/operations';
 import { createBuildingDraft, normalizeRentCycles, normalizeTenants, isMonth, validMoney } from '../domain/building';
 import { getCurrentBillingMonth } from '../utils/dateUtils';
@@ -92,9 +92,9 @@ export function presentUnit(id, data = {}) {
     };
 }
 
-function unitFromDoc(snapshot) {
+async function unitFromDoc(snapshot) {
     const original = snapshot.data();
-    return { ...presentUnit(snapshot.id, original), original };
+    return { ...presentUnit(snapshot.id, await unpackHistory(original)), original };
 }
 
 export const MAX_BUILDINGS = 3;
@@ -115,7 +115,7 @@ export async function loadBuildingUnits({ id, name, unitIds: expected }) {
     }
     return {
         id, name,
-        units: unitsSnap.docs.map(unitFromDoc),
+        units: await Promise.all(unitsSnap.docs.map(unitFromDoc)),
     };
 }
 
@@ -208,29 +208,22 @@ function unitPayload(unit) {
     };
 }
 
-// Compare the actual documents read by the editor, including older records without a revision.
-function canonical(value) {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (!value || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
-}
-
-function sameData(a, b) {
-    return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
-}
-
-export async function historyPage(buildingId, unitId, cursor) {
+export async function historyPage(buildingId, unitId, cursor, original) {
+    const ref = doc(db, 'buildings', buildingId, 'units', unitId);
     const parts = [orderBy('savedAt', 'desc')];
-    if (cursor) parts.push(startAfter(cursor));
-    const page = await getDocsFromServer(query(collection(db, 'buildings', buildingId, 'units', unitId, 'history'), ...parts, limit(3)));
-    return {
-        rows: await Promise.all(page.docs.map(async item => ({
-            id: item.id,
-            when: item.data().savedAt.toDate().toLocaleString(),
-            unit: presentUnit(unitId, await unpackHistory(item.data().before)),
-        }))),
-        cursor: page.size === 3 ? page.docs.at(-1) : null,
-    };
+    if (cursor) parts.push(startAfter(cursor.last));
+    const page = await getDocsFromServer(query(collection(ref, 'history'), ...parts, limit(3)));
+    let base = cursor?.base;
+    const rows = [];
+    for (const item of page.docs) {
+        const { before, savedAt } = item.data();
+        if (!base && before?.monthlyRecords?.reverseV1) {
+            base = await unpackHistory(original ?? (await getDocFromServer(ref)).data());
+        }
+        base = await previousUnit(before, base);
+        rows.push({ id: item.id, when: savedAt.toDate().toLocaleString(), unit: presentUnit(unitId, base) });
+    }
+    return { rows, cursor: page.size === 3 ? { last: page.docs.at(-1), base } : null };
 }
 
 export async function saveUnit(buildingId, unit) {
@@ -243,7 +236,7 @@ export async function saveUnits(buildingId, units) {
         const ref = doc(db, 'buildings', buildingId, 'units', unit.id);
         const saved = presentUnit(unit.id, unit);
         const payload = unitPayload(saved);
-        return { ref, saved, payload, original: unit.original, before: await packHistory(unit.original) };
+        return { ref, saved, original: unit.original, change: await encodeChange(unit.original, payload) };
     }));
     // An owner-visible version and its replacement commit together, including bulk edits.
     await runTransaction(db, async transaction => {
@@ -253,15 +246,15 @@ export async function saveUnits(buildingId, units) {
                 throw new Error('A unit changed since you opened this page. Reload before saving again.');
             }
         });
-        changes.forEach(({ ref, payload, original, before }) => {
-            if (sameData(payload, original)) return;
+        changes.forEach(({ ref, change }) => {
+            if (!change) return;
             transaction.set(doc(collection(ref, 'history')), {
-                before, savedAt: serverTimestamp(),
+                before: change.before, savedAt: serverTimestamp(),
             });
-            transaction.set(ref, payload);
+            transaction.set(ref, change.current);
         });
     });
-    return changes.map(({ saved, payload }) => ({ ...saved, original: payload }));
+    return changes.map(({ saved, original, change }) => ({ ...saved, original: change?.current ?? original }));
 }
 
 function logRef(buildingId, year) {

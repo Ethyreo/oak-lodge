@@ -125,6 +125,9 @@ try{
    bytes+=Buffer.byteLength(JSON.stringify(u.original))
   }
   const {rows}=await c.store.historyPage(c.uid,c.saved[0].id)
+  assert.ok(b.units[0].original.monthlyRecords.gzipV1)
+  assert.ok(b.units[0].original.monthlyRecords.depth)
+  await assert.rejects(c.store.historyPage(c.uid,c.saved[0].id,null,c.saved[0].original),/does not match/)
   assert.equal(rows.length,2)
   assert.equal(rows[0].unit.monthlyRecords['2026-12'].rentStatus,'unpaid')
   assert.deepEqual(rows[1].unit.monthlyRecords,{})
@@ -195,14 +198,14 @@ try{
   assert.deepEqual(await c.store.readLog('~2~'+c.uid,year),[])
   await assert.rejects(c.store.readLog(clients[(c.i+1)%count].uid,year),{code:'permission-denied'})
   assert.equal(renewals(units.map(u=>({...u,rentCycles:[{startMonth:'2025-01',endMonth:'2026-12'}]})),'2026-11').length,c.size)
-  const sample=c.saved[0].original
+  const sample=await unpackHistory(c.saved[0].original)
   const packed=await packHistory(sample)
   assert.deepEqual(await unpackHistory(packed),sample)
   rawBytes+=Buffer.byteLength(JSON.stringify(sample))
   packedBytes+=Buffer.byteLength(JSON.stringify(packed))
  },group)
  assert.ok(packedBytes<rawBytes)
- console.log('PASS sample version bytes',{rawBytes,packedBytes})
+ console.log('PASS sample current unit bytes',{rawBytes,packedBytes})
  const units=clients.reduce((a,c)=>a+c.size+2,0)
  console.log('PASS',JSON.stringify({owners:count,buildings:count*2,units,bills:units*12,unitJsonBytes:bytes,elapsedMs:Math.round(performance.now()-started)}))
 }finally{

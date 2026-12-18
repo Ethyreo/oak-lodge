@@ -271,13 +271,14 @@ function remember(uid, id) {
     catch { /* No document data is needed in storage. */ }
 }
 
-function Workspace({ summary, navigation }) {
-    const [building, setBuilding] = useState();
+function Workspace({ summary, navigation, created }) {
+    const [building, setBuilding] = useState(created);
     const [saving, setSaving] = useState(false);
     const [revision, setRevision] = useState(0);
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
+        if (created) return;
         let active = true;
         loadBuildingUnits(summary).then(result => {
             if (active) setBuilding(result);
@@ -285,7 +286,7 @@ function Workspace({ summary, navigation }) {
             if (active) setBuilding(null);
         });
         return () => { active = false; };
-    }, [summary, attempt]);
+    }, [summary, attempt, created]);
 
     async function persist(changes) {
         setSaving(true);
@@ -321,6 +322,7 @@ export default function BuildingManager({ uid, verified }) {
     const [list, setList] = useState();
     const [selected, setSelected] = useState(null);
     const [adding, setAdding] = useState(false);
+    const [created, setCreated] = useState();
 
     useEffect(() => {
         let active = true;
@@ -332,7 +334,8 @@ export default function BuildingManager({ uid, verified }) {
         return () => { active = false; };
     }, [uid]);
 
-    function choose(id) {
+    function choose(id, fresh) {
+        setCreated(fresh);
         remember(uid, id);
         setSelected(id);
         setAdding(false);
@@ -351,7 +354,7 @@ export default function BuildingManager({ uid, verified }) {
         return <BuildingForm uid={uid} list={list} onCancel={() => setAdding(false)}
             onCreated={({ id, name, units }) => {
                 setList([...list, { id, name, unitIds: units.map(unit => unit.id) }]);
-                choose(id);
+                choose(id, { id, name, units });
             }} />;
     }
     const current = list.find(item => item.id === selected);
@@ -369,7 +372,7 @@ export default function BuildingManager({ uid, verified }) {
                     </select>
                 </label>
                 {list.length < MAX_BUILDINGS && <button type="button" disabled={locked}
-                    onClick={() => setAdding(true)}
+                    onClick={() => { setCreated(undefined); setAdding(true); }}
                     className="flex items-center gap-1 rounded-xl px-3 py-2.5 bg-emerald-50 text-emerald-800 font-bold text-sm disabled:opacity-50">
                     <Plus size={16} aria-hidden="true" /> Add building
                 </button>}
@@ -378,5 +381,5 @@ export default function BuildingManager({ uid, verified }) {
         </section>
     );
     if (!current) return <>{navigation(false)}<p>Choose a building to see its units, tenants and bills.</p></>;
-    return <Workspace key={current.id} summary={current} navigation={navigation} />;
+    return <Workspace key={current.id} summary={current} navigation={navigation} created={created} />;
 }

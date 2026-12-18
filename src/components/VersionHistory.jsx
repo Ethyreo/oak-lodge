@@ -13,9 +13,9 @@ export default function VersionHistory({ buildingId, unit, disabled, onRestore }
         setError('');
         setChoice(null);
         try {
-            setPage(await historyPage(buildingId, unit.id, cursor));
+            setPage(await historyPage(buildingId, unit.id, cursor, unit.original));
         } catch {
-            setError('Could not read this history. Check your connection and try again.');
+            setError('Could not verify this history. Reload the building and try again. If this continues, contact support.');
         } finally { setBusy(false); }
     }
 
@@ -26,7 +26,7 @@ export default function VersionHistory({ buildingId, unit, disabled, onRestore }
             <button type="button" disabled={busy || disabled} className={button}
                 onClick={() => page ? setPage(null) : load(null)}>{page ? 'Close history' : 'View history'}</button>
         </div>
-        <p className="text-xs text-slate-500 mt-2">Changes keep a copy of the previous unit, including its stays, rates and bills.</p>
+        <p className="text-xs text-slate-500 mt-2">Review earlier stays, rates and bills before restoring the whole unit.</p>
         {error && <p role="alert">{error}</p>}
         {page && <div className="mt-3 space-y-2">
             {page.rows.length === 0 && <p>No earlier versions on this page.</p>}
