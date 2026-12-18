@@ -126,8 +126,46 @@ try{
   assert.equal(rows[0].unit.monthlyRecords['2026-12'].rentStatus,'unpaid')
   assert.deepEqual(rows[1].unit.monthlyRecords,{})
  },count)
- const units=clients.reduce((a,c)=>a+c.size,0)
- console.log('PASS',JSON.stringify({owners:count,units,bills:units*12,unitJsonBytes:bytes,elapsedMs:Math.round(performance.now()-started)}))
+ await phase('secondBuilding',async c=>{
+  const list=await c.store.listOwnedBuildings(c.uid)
+  const second=await c.store.createOwnedBuilding(c.uid,{name:'Annex '+c.i,floors:[{level:0,unitCount:2}]},list)
+  assert.equal(second.id,'~2~'+c.uid)
+  const changes=second.units.map((u,j)=>{
+   const name='Annex tenant '+c.i+' '+j
+   const bills=Object.fromEntries(Object.entries(c.saved[0].monthlyRecords).map(([m,bill])=>[
+    m,{...bill,tenantName:name,rentAmount:8000+c.i,rentStatus:'unpaid'}
+   ]))
+   return {...u,tenants:[{id:'other',name,joinMonth:'2026-01',leaveMonth:null,phone:''}],monthlyRecords:bills}
+  })
+  const first=await c.store.saveUnits(second.id,changes)
+  await c.store.saveUnits(second.id,first.map(u=>({...u,monthlyRecords:Object.fromEntries(
+    Object.entries(u.monthlyRecords).map(([m,bill])=>[m,{...bill,rentStatus:'paid'}])
+  )})))
+ },group)
+ await phase('switchAndCompare',async c=>{
+  const next='~2~'+c.uid
+  await assert.rejects(c.store.loadOwnedBuilding(c.uid),/Select a building/)
+  const second=await c.store.loadOwnedBuilding(c.uid,next)
+  assert.equal(second.units.length,2)
+  assert.equal(second.name,'Annex '+c.i)
+  for(const [j,u] of second.units.entries()) {
+   assert.equal(Object.keys(u.monthlyRecords).length,12)
+   for(const bill of Object.values(u.monthlyRecords)){
+    assert.equal(bill.rentAmount,8000+c.i)
+    assert.equal(bill.tenantName,'Annex tenant '+c.i+' '+j)
+    assert.equal(bill.rentStatus,'paid')
+   }
+   bytes+=Buffer.byteLength(JSON.stringify(u.original))
+  }
+  const before=await c.store.historyPage(next,'0-1')
+  assert.equal(before.rows[0].unit.monthlyRecords['2026-12'].rentStatus,'unpaid')
+  const original=await c.store.loadOwnedBuilding(c.uid,c.uid)
+  assert.equal(original.units.find(u=>u.id==='0-1').monthlyRecords['2026-12'].rentAmount,10000+c.i)
+  const neighbor=clients[(c.i+1)%count]
+  await assert.rejects(c.store.historyPage('~2~'+neighbor.uid,'0-1'),{code:'permission-denied'})
+ },count)
+ const units=clients.reduce((a,c)=>a+c.size+2,0)
+ console.log('PASS',JSON.stringify({owners:count,buildings:count*2,units,bills:units*12,unitJsonBytes:bytes,elapsedMs:Math.round(performance.now()-started)}))
 }finally{
  await Promise.all(clients.map(async c=>{await terminate(c.db);await deleteApp(c.app)}))
  delete globalThis.oakDemoDBs

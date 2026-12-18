@@ -5,11 +5,17 @@ The application uses React, Vite, Firebase Authentication, Firestore and Firebas
 ## What gets stored
 
 - `users/{uid}` contains a display name, email and creation time.
-- `buildings/{uid}` contains owner ID, name, shape, creation time and the allowed unit IDs. Creation writes this document and all units in one batch. The rules check the owner and membership against the final parent state with getAfter.
-- `buildings/{uid}/units/{unitId}` stores floor and unit information, meter details, stays, rent cycles and monthly records. A unit can store 80 stays, 240 cycles and 240 bills. Monitor document size. Older building IDs are loaded through the owner query.
+- `buildings/{buildingId}` contains owner ID, name, shape, creation time and the allowed unit IDs. Creation writes this document and all units in one batch. The rules check the owner and membership against the final parent state with getAfter.
+- `buildings/{buildingId}/units/{unitId}` stores floor and unit information, meter details, stays, rent cycles and monthly records. A unit can store 80 stays, 240 cycles and 240 bills. Monitor document size. Older building IDs are loaded through the owner query.
 - A month key is YYYY-MM. Stays and rates include their last month. Enter rupees with up to two decimals. Saved monthly rent, including zero, takes precedence over the lease. Newly billed tenant names are retained when present. For older bills missing a name, the app looks up the stay covering the month. An unbilled current-month estimate appears as unknown. Changing the unit label changes the label used on reports.
 - The ledger and charts are views computed from unit documents. A transaction compares every edited unit with what the editor originally loaded before writing. A conflict rejects the whole save. Two editors changing different fields on the same unit may still need to reconcile.
 - Security rules restrict account access. Database administrators can access project data. A CSV contains private details and is only a filtered report. Keep exports private.
+
+## Multiple buildings
+
+Keep existing paths. Verified creation supports the account UID and two reserved IDs formed by prefixing the UID with `~2~` or `~3~`. The UI counts older imported buildings toward the three-building limit. Rules bound new writes to those three IDs. Imported IDs outside those slots remain accessible and are not counted by rules. Reserve those prefixes for buildings when using custom Auth UIDs. Check for collisions before adopting this release. Restrict administration and never reuse UIDs.
+
+The app fetches the owner list, checks the per-tab selection against it, and reads only the selected unit collection. Avoid first-result selection for accounts with multiple buildings. Never use a unit ID alone to identify a bill or a history record. Invalidate old views on selection changes. After expanding to multiple buildings, roll back to a picker-aware release or restrict new creation while keeping reads and edits available. Ensure backup coverage of every building and review your quota before expanding the building count.
 
 ## Release and recovery
 

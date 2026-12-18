@@ -116,7 +116,7 @@ export default function AuthGate() {
                         {mode === 'create' ? 'Join Oak Lodge' : 'Oak Lodge'}
                     </h1>
                     <p className="text-sm text-slate-500 font-medium mt-2">
-                        Oak Lodge is free. Manage one building with up to 80 units. Your records sync to Firebase when you save. Internet access is required.
+                        Oak Lodge is free. Manage up to three buildings with 80 units each. Your records sync to Firebase when you save. Internet access is required.
                     </p>
                 </div>
                 <form onSubmit={submit} className="space-y-3">

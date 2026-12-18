@@ -1,15 +1,21 @@
 # Oak Lodge
 
-Oak Lodge is a free building manager for a single property. Each manager signs in with email and password. The web app works on desktop and mobile. Internet access is required to load and save records.
+Oak Lodge is a free building manager for up to three properties per account. Each manager signs in with email and password. The web app works on desktop and mobile. Internet access is required to load and save records.
 
 ## First building
 
-1. Create an account. Select **Send verification link**, check your inbox and spam folder, open the latest link and select **Complete verification** if prompted. Return to the app and select **Check verification**. Enter a building name and set floor names, levels and counts carefully. You can have up to 80 units total. Floor counts and levels are fixed after creation.
+1. Create an account. Select **Send verification link**, check your inbox and spam folder, open the latest link and select **Complete verification** if prompted. Return to the app and select **Check verification**. Enter a building name and set floor names, levels and counts carefully. Each building can have up to 80 units. Floor counts and levels are fixed after creation.
 2. Select a unit in the map. Edit its label, meter details, current lease or payment status. Save the unit. Use **Add rent record** for a new rate starting in a later month.
 3. Add tenants from the unit or **Bulk update**. A move-out month includes that month. A new open stay closes the previous open stay one month before the new arrival. Use the directory to find former tenants.
 4. In **Bulk update → Monthly bills**, select the month. Review every unit, including vacancies. A new month creates a row for every visible unit. Custom rent overrides the lease for that bill. Mark all paid changes the draft. Save each tab before moving on. Replacing an existing bill requires a second click.
 5. Search the ledger, filter by month or status, and export CSV or PDF. A receipt is available when paid rent has a saved amount and a tenant. Use your browser's print dialog to save a receipt as PDF. Utility amounts are billed separately. The ledger totals show paid rent and all utility charges.
 6. Wait for the save confirmation before leaving the form. If another tab saved the same unit, copy your unsaved edits, reload and review the new record before retrying. Sign out on shared devices.
+
+## Add or switch buildings
+
+Existing accounts keep their original building and data. Choose **Add building** on the dashboard and give each property a distinct name. Verify your email first if prompted. Review the floors and unit counts, then choose **Save building**. Creating a building does not copy tenants or bills. There is no self-service building deletion.
+
+Choose **Active building** to switch. Close an open unit and finish bulk edits first. The active building controls the map, directory, ledger, history, receipts and exports. Unit numbers can repeat across buildings. Each tab remembers its selection when browser storage is available. If a building was created in a different tab, reload after saving your work. When prompted, choose the building you want to open. CSV exports now include a final Building column.
 
 ## Keeping records
 

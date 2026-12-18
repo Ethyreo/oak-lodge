@@ -92,28 +92,47 @@ function unitFromDoc(snapshot) {
     return { ...presentUnit(snapshot.id, original), original };
 }
 
-export async function loadOwnedBuilding(uid) {
+export const MAX_BUILDINGS = 3;
+
+export async function listOwnedBuildings(uid) {
     const owned = query(collection(db, 'buildings'), where('ownerId', '==', uid));
     const buildings = await getDocsFromServer(owned);
-    if (buildings.empty) return null;
+    return buildings.docs.map(item => ({
+        id: item.id, name: item.data().name || 'Unnamed building', unitIds: item.data().unitIds,
+    }));
+}
 
-    const buildingDoc = buildings.docs[0];
-    const unitsSnap = await getDocsFromServer(collection(db, 'buildings', buildingDoc.id, 'units'));
-    const expected = buildingDoc.data().unitIds;
+export async function loadBuildingUnits({ id, name, unitIds: expected }) {
+    const unitsSnap = await getDocsFromServer(collection(db, 'buildings', id, 'units'));
     const ids = new Set(unitsSnap.docs.map(item => item.id));
     if (!ids.size || (expected && (expected.length !== ids.size || expected.some(id => !ids.has(id))))) {
         throw new Error('Incomplete building. Check the unit list before editing.');
     }
     return {
-        id: buildingDoc.id,
-        name: buildingDoc.data().name,
+        id, name,
         units: unitsSnap.docs.map(unitFromDoc),
     };
 }
 
-export async function createOwnedBuilding(uid, input) {
+export async function loadOwnedBuilding(uid, buildingId) {
+    const list = await listOwnedBuildings(uid);
+    if (!list.length && !buildingId) return null;
+    const selected = buildingId ? list.find(b => b.id === buildingId) : list.length === 1 && list[0];
+    if (!selected) throw new Error('Select a building from your account.');
+    return loadBuildingUnits(selected);
+}
+
+export async function createOwnedBuilding(uid, input, existing = []) {
     const draft = createBuildingDraft(input);
-    const buildingRef = doc(db, 'buildings', uid);
+    if (existing.length >= MAX_BUILDINGS) throw new Error('Your account already has three buildings.');
+    if (existing.some(b => b.name.trim().toLowerCase() === draft.name.toLowerCase())) {
+        throw new Error('Choose a different building name so you can tell them apart.');
+    }
+    // Keep legacy IDs in place. Occupied slots reject the entire batch because
+    // createdAt and unitIds are immutable, including races with another tab.
+    const id = existing.length ? ['~2~' + uid, '~3~' + uid].find(key => !existing.some(b => b.id === key)) : uid;
+    if (!id) throw new Error('No building slot available. Reload your account.');
+    const buildingRef = doc(db, 'buildings', id);
     const units = draft.floors.flatMap((floor) => floor.units.map((unit) => presentUnit(unit.id, {
         name: unit.name,
         floorLevel: unit.floorLevel,
@@ -134,7 +153,12 @@ export async function createOwnedBuilding(uid, input) {
         unit.original = unitPayload(unit);
         batch.set(doc(buildingRef, 'units', unit.id), unit.original);
     });
-    await batch.commit();
+    try {
+        await batch.commit();
+    } catch (error) {
+        if (error.code !== 'permission-denied') throw error;
+        throw new Error('Building could not be created. Check verification and reload to see changes from other tabs.');
+    }
 
     return { id: buildingRef.id, name: draft.name, units };
 }

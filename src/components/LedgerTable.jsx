@@ -49,10 +49,10 @@ const LedgerTable = ({ ledgerData = [], documentTitle = 'Oak Lodge' }) => {
     const handleExportCSV = () => {
         if (filteredData.length === 0) return;
 
-        const headers = ['Billing Month', 'Unit ID', 'Unit Name', 'Tenant', 'Rent Status', 'Rent Amount', 'Electricity', 'Water', 'Garbage'];
+        const headers = ['Billing Month', 'Unit ID', 'Unit Name', 'Tenant', 'Rent Status', 'Rent Amount', 'Electricity', 'Water', 'Garbage', 'Building'];
         const rows = filteredData.map(r => [
             r.BillingMonth, r.UnitID, r.UnitName, r.TenantName,
-            r.RentStatus, r.RentAmount, r.Electricity, r.Water, r.Garbage
+            r.RentStatus, r.RentAmount, r.Electricity, r.Water, r.Garbage, documentTitle
         ]);
 
         const csvContent = [

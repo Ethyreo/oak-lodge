@@ -45,7 +45,7 @@ function formFromUnit(unit, month) {
     };
 }
 
-export default function OwnedUnitSheet({ buildingId, revision, unit, onClose, onPersist }) {
+export default function OwnedUnitSheet({ buildingId, buildingName, revision, unit, onClose, onPersist }) {
     const currentMonth = getCurrentBillingMonth();
     const records = unit.monthlyRecords?.[currentMonth] || {};
     const activeRentCycle = getCurrentRentRecord(unit, currentMonth) || {};
@@ -195,6 +195,7 @@ export default function OwnedUnitSheet({ buildingId, revision, unit, onClose, on
 
                 <div className="flex justify-between items-start mb-6">
                     <div className="flex-1 mr-4 min-w-0">
+                        <p className="text-xs font-bold text-emerald-800 break-words mb-1">{buildingName}</p>
                         {isEditing ? (
                             <div className="space-y-2">
                                 <input name="name" value={formData.name} onChange={handleChange} className="w-full text-2xl font-bold text-slate-900 tracking-tight border-b-2 border-slate-300 focus:border-slate-800 outline-none bg-transparent pb-1" placeholder="Unit Name" aria-label="Unit name" />

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Owner-only access for the signed-in building. Deploy with the create-building screen.
+// Existing IDs stay readable by owner. Reserve two additional slots per verified account.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -63,7 +63,7 @@ service cloud.firestore {
     match /buildings/{buildingId} {
       allow read: if owns(resource.data.ownerId);
       allow create: if signedIn() && request.auth.token.email_verified == true
-        && buildingId == request.auth.uid
+        && buildingId in [request.auth.uid, '~2~' + request.auth.uid, '~3~' + request.auth.uid]
         && owns(request.resource.data.ownerId)
         && request.resource.data.keys().hasOnly(['ownerId', 'name', 'shape', 'createdAt', 'unitIds'])
         && request.resource.data.name is string

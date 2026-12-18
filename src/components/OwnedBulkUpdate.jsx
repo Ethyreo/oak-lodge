@@ -64,7 +64,7 @@ function tenantChanged(unit, draft) {
         || (stay.leaveMonth || '') !== leaveMonth;
 }
 
-export default function OwnedBulkUpdate({ units, revision, onSave }) {
+export default function OwnedBulkUpdate({ units, revision, onSave, buildingName }) {
     const [tab, setTab] = useState('tenants');
     const [month, setMonth] = useState(getCurrentBillingMonth());
     const [tenantState, setTenantState] = useState(() => ({ revision, draft: buildTenantDraft(units) }));
@@ -200,6 +200,7 @@ export default function OwnedBulkUpdate({ units, revision, onSave }) {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <div>
                     <h2 className="text-xl font-bold text-slate-900 tracking-tight">Bulk update</h2>
+                    <p className="text-sm font-semibold text-emerald-800 break-words">{buildingName}</p>
                     <p className="text-xs text-slate-500 font-medium tracking-wide mt-1">Save each tab before switching. Monthly bills create a row for every unit.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
