@@ -1,4 +1,16 @@
 {
   "indexes": [],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "history",
+      "fieldPath": "savedAt",
+      "indexes": [
+        {"queryScope": "COLLECTION", "order": "ASCENDING"},
+        {"queryScope": "COLLECTION", "order": "DESCENDING"},
+        {"queryScope": "COLLECTION_GROUP", "order": "ASCENDING"}
+      ]
+    },
+    {"collectionGroup": "history", "fieldPath": "before", "indexes": []},
+    {"collectionGroup": "units", "fieldPath": "monthlyRecords", "indexes": []}
+  ]
 }
